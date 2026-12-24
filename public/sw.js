@@ -22,52 +22,60 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean old caches, then background-cache all pages
+// Activate: clean old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== 'google-fonts-cache').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => backgroundCacheAll())
   );
 });
 
-// Pages ask for this on every load: the browser kills a long activate step after a few
-// minutes, so on a slow connection the download resumes where it left off.
+// The full offline download. Only the installed app asks for it (see Base.astro), on every
+// load: the browser may stop a long download, so it resumes at the first missing bundle.
 let cachingAll = null;
 self.addEventListener('message', (event) => {
-  if (event.data === 'cache-all') event.waitUntil(backgroundCacheAll());
+  if (event.data !== 'cache-all') return;
+  if (!cachingAll) cachingAll = cacheAllOnce().catch(() => {}).finally(() => { cachingAll = null; });
+  event.waitUntil(cachingAll);
 });
 
-// Background-cache all pages, assets and Bible chapters from the build manifest.
-// URLs already in the cache are skipped, so a repeat run is cheap.
-function backgroundCacheAll() {
-  if (!cachingAll) cachingAll = cacheAllOnce().finally(() => { cachingAll = null; });
-  return cachingAll;
+// The reader always goes first: the download waits until nothing was requested for a while
+const QUIET_MS = 1500;
+let lastRequest = 0;
+async function quiet() {
+  for (let wait; (wait = lastRequest + QUIET_MS - Date.now()) > 0;) await new Promise((r) => setTimeout(r, wait));
 }
 
+// One request at a time. A bundle is {url: content} for a whole Bible book or section; its
+// name has a content hash, and an empty marker under that name says it was unpacked already.
 async function cacheAllOnce() {
-  try {
-    const res = await fetch('/sw-precache.json', { cache: 'no-cache' });
-    if (!res.ok) return;
-    const { pages, assets, chapters = [] } = await res.json();
-    const cache = await caches.open(CACHE_NAME);
-    const allUrls = [...pages, ...assets, ...chapters];
+  const res = await fetch('/sw-precache.json', { cache: 'no-cache' });
+  if (!res.ok) return;
+  const { assets, bundles } = await res.json();
+  const cache = await caches.open(CACHE_NAME);
 
-    // Cache in small batches to avoid overwhelming the network
-    const BATCH_SIZE = 10;
-    for (let i = 0; i < allUrls.length; i += BATCH_SIZE) {
-      const batch = allUrls.slice(i, i + BATCH_SIZE);
-      await Promise.allSettled(
-        batch.map(async (url) => {
-          const existing = await cache.match(url);
-          if (!existing) {
-            try { await cache.add(url); } catch {}
-          }
-        })
-      );
+  for (const url of assets) {
+    if (await cache.match(url)) continue;
+    await quiet();
+    await cache.add(url);
+  }
+  for (const url of bundles) {
+    if (await cache.match(url)) continue;
+    await quiet();
+    const bundle = await fetch(url);
+    if (!bundle.ok) continue;
+    for (const [path, body] of Object.entries(await bundle.json())) {
+      const type = path.endsWith('.json') ? 'application/json' : 'text/html; charset=utf-8';
+      await cache.put(path, new Response(body, { headers: { 'Content-Type': type } }));
     }
-  } catch {}
+    await cache.put(url, new Response(''));
+  }
+  // Markers of bundles from older deploys
+  for (const { url } of await cache.keys()) {
+    const path = new URL(url).pathname;
+    if (path.startsWith('/_offline/') && !bundles.includes(path)) await cache.delete(url);
+  }
 }
 
 // Fetch strategies:
@@ -90,6 +98,8 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin
   if (url.origin !== self.location.origin) return;
 
+  lastRequest = Date.now();
+
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstWithTimeout(request));
   } else if (url.pathname.startsWith('/_astro/')) {
@@ -101,11 +111,13 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirstWithTimeout(request) {
   const cache = await caches.open(CACHE_NAME);
+  // Pages are stored as "/teme/"; links may say "/teme" or "/teme/?x"
+  const key = new URL(request.url).pathname.replace(/(index\.html|\/)?$/, '/');
   const network = fetch(request).then((response) => {
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok) cache.put(key, response.clone());
     return response;
   });
-  const cached = await cache.match(request);
+  const cached = await cache.match(key);
   if (!cached) {
     // Nothing to fall back to: wait for the network however long it takes
     try { return await network; } catch { return (await caches.match('/')) || Response.error(); }

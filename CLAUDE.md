@@ -174,12 +174,12 @@ The site is a fully offline-capable PWA. Users can install it to their home scre
 | `public/_headers` | Cloudflare Pages cache headers (`/_astro/*` immutable) |
 | `public/pwa-192x192.png` | App icon (192×192) |
 | `public/pwa-512x512.png` | App icon (512×512) |
-| `scripts/generate-sw-precache.js` | Post-build script — generates `dist/sw-precache.json` URL list |
+| `scripts/generate-sw-precache.js` | Post-build script — generates the `dist/_offline/` bundles and their list, `dist/sw-precache.json` |
 
 ### How caching works
 
 1. **Install**: precaches core shell (homepage, icons, search data)
-2. **Activate**: background-downloads all pages + CSS/JS assets + Bible chapter JSON (`/biblia/api/**`, except `verse-search.json`) in batches of 10. Every page load also posts `cache-all` to the worker, so an interrupted download resumes (already-cached URLs are skipped)
+2. **Offline download** (installed app only, 3 s after each page load): `/_offline/*.json` bundles, one per Bible book or section, unpacked into the cache one at a time. It pauses while the reader is loading anything, resumes where it stopped, and skips bundles whose content hash did not change. In a normal browser tab only visited pages are cached. Never go back to one request per page: ~3200 requests made a click wait 10 s
 3. **Fetch**:
    - **Pages**: network-first with a 1 s timeout — good signal gets the latest deploy, weak signal falls back to the cached copy (the network request still refreshes the cache)
    - **`/_astro/*`**: cache-first (content-hashed filenames; also served with `immutable` via `public/_headers`)
