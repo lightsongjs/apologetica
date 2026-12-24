@@ -1,5 +1,6 @@
 ---
 import Base from '../../../../layouts/Base.astro';
+import Selectie from '../../../../components/Selectie.astro';
 import { getCollection } from 'astro:content';
 import { BOOKS_METADATA } from '../../../../lib/bible-books';
 import { formatVerses } from '../../../../lib/bible-format';
@@ -113,6 +114,8 @@ const capitol = capitolHtml({
     <button id="derulare-continua" type="button" aria-pressed="false" aria-label="Treci singur la capitolul următor" title="Treci singur la capitolul următor"><span class="material-symbols-outlined">skip_next</span></button>
     <button id="derulare-opreste" type="button" aria-label="Oprește derularea"><span class="material-symbols-outlined">stop</span></button>
   </div>
+
+  <Selectie />
 </Base>
 
 <style is:global>
@@ -237,6 +240,7 @@ const capitol = capitolHtml({
 <script>
   import { capitolHtml } from '../../../../lib/capitol-html';
   import { pregatesteDerularea } from '../../../../lib/derulare';
+  import { pregatesteSelectia } from '../../../../lib/selectie';
   import { calculeaza, START } from '../../../../lib/plan-citire';
   import { desfaDatele, minute, procente, ziua } from '../../../../lib/citirea-ui';
 
@@ -374,6 +378,7 @@ const capitol = capitolHtml({
   }, { passive: true });
   document.addEventListener('focusin', () => document.documentElement.classList.remove('citire-jos'));
 
+  pregatesteSelectia(continut);
   pregatesteDerularea(continut, () => [...continut.querySelectorAll<HTMLElement>('.am-citit')]);
 
   const loadObserver = new IntersectionObserver((entries) => {

@@ -65,7 +65,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
       pozitie = window.scrollY;
       oprire = urmatoarea();
     }
-    if (!deget && acum >= asteapta) {
+    if (!deget && acum >= asteapta && !html.classList.contains('selectie')) { // pauză cât selectezi sau scrii
       const capat = html.scrollHeight - window.innerHeight;
       oprire ??= urmatoarea();
       if ((!continua && oprire && mijloc(oprire) <= window.innerHeight * 0.55) || pozitie >= capat - 1) return opreste();

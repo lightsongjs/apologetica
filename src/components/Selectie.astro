@@ -1,0 +1,32 @@
+---
+/** Bara de sub textul selectat, caseta de notiță și mesajul scurt; logica e în lib/selectie.ts. */
+---
+
+<div id="sel-bara" class="sel-bara" role="toolbar" aria-label="Textul selectat" hidden>
+  <p id="sel-taiat" hidden></p>
+  <button type="button" data-sel="copiaza"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span><span id="sel-copiaza-text" aria-live="polite">Copiază</span></button>
+  <button type="button" data-sel="evidentiaza"><span class="material-symbols-outlined" aria-hidden="true">ink_highlighter</span>Evidențiază</button>
+  <button type="button" data-sel="noteaza"><span class="material-symbols-outlined" aria-hidden="true">edit_note</span>Notiță</button>
+</div>
+
+<dialog id="nota-dialog" class="nota-dialog" aria-labelledby="nota-titlu">
+  <div class="nota-loc">
+    <form id="nota-form" class="nota-panou" method="dialog">
+      <h2 id="nota-titlu" class="titlu" tabindex="-1"></h2>
+      <blockquote id="nota-citat"></blockquote>
+      <label for="nota-text">Notița ta</label>
+      <textarea id="nota-text" rows="4"></textarea>
+      <p id="nota-eroare" role="alert"></p>
+      <div class="nota-butoane">
+        <button id="nota-renunta" type="button">Renunță</button>
+        <button id="nota-salveaza" type="submit">Salvează</button>
+      </div>
+      <button id="nota-sterge" type="button" hidden>Șterge evidențierea</button>
+    </form>
+  </div>
+</dialog>
+
+<div id="sel-mesaj" class="sel-mesaj" hidden>
+  <span id="sel-mesaj-text" role="status"></span>
+  <button id="sel-mesaj-actiune" type="button"></button>
+</div>
