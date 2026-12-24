@@ -28,7 +28,7 @@ export function formatVerses(body: string): string {
   // (one verse per line; data-v lets search results jump to the verse via #v1)
   cleaned = cleaned.replace(
     /^(\d+)\.\s+(.*)$/gm,
-    '<span class="verse" data-v="$1"><sup>$1</sup>\u00a0$2</span>'
+    '<span class="verse" data-v="$1"><sup>$1\u00a0</sup>$2</span>'
   );
 
   // Trim whitespace

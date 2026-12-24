@@ -240,6 +240,6 @@ Order: search (the reason people open it), one compact row for today, the books,
 
 ### Rules
 
-- Left-aligned text, never justified. Sentence case, no all-caps labels.
+- Left-aligned text. Only exception: Bible prose is justified on wide screens (≥ 48rem), never on phones or in poetry. Sentence case, no all-caps labels.
 - Separate with space, or one `--linie` rule between list rows; no cards or shadows.
 - Motion only where it answers something: today's star, a star being lit, bars hiding while reading.

@@ -141,6 +141,8 @@ const capitol = capitolHtml({
     color: var(--rubrica);
     margin-right: 0.1em;
   }
+  /* Aliniat la ambele margini doar pe ecran lat; pe telefon ar lăsa goluri între cuvinte */
+  @media (min-width: 48rem) { .capitol:not(.poezie) .versete { text-align: justify; } }
   .poezie .verse { display: block; padding-left: 1.6em; text-indent: -1.6em; margin-bottom: 0.45em; hyphens: none; }
 
   /* Începutul de capitol: inițială mare, ca în manuscrise; versetul 1 nu mai are nevoie de număr */

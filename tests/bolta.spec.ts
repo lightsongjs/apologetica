@@ -78,3 +78,13 @@ test('pe telefon, căutarea și primele cărți se văd fără derulare, iar „
   await page.press('#bible-search-input', 'Enter');
   await page.waitForURL('**/psalmi/50');
 });
+
+test('căutarea pe pași găsește textul versetului', async ({ page }) => {
+  await page.goto('/biblia');
+  await page.click('#mode-verse');
+  await page.click('[data-book-slug=ioan]');
+  await page.locator('.vf-ch-btn[data-ch="3"]').click();
+  await page.fill('#vf-verse-num', '16');
+  await page.click('#vf-search-btn');
+  await expect(page.locator('#vf-result a')).toContainText('Căci Dumnezeu așa a iubit lumea');
+});
