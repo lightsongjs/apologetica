@@ -231,12 +231,13 @@ Gold (`--color-aur`) is for stars, haloes, fillets and the main button. `--rubri
 
 ### Home page (`/biblia`): search first, then today
 
-Order: search (the reason people open it), one compact row for today, the books, the saint of the day, the vault. Search and the first books must fit on a phone screen without scrolling (tested in `tests/bolta.spec.ts`). `lib/referinta.ts` turns „ps 50” or „ioan 3 16” into a direct link in every search mode.
+Order: search (the reason people open it), one compact row for the reading challenge (on great feasts, their Gospel above it), the books, the saint of the day, the vault. Search and the first books must fit on a phone screen without scrolling (tested in `tests/bolta.spec.ts`). `lib/referinta.ts` turns „ps 50” or „ioan 3 16” into a direct link in every search mode.
 
-- **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; stored in `localStorage.citite` as `{"ioan/1": "2026-12-24"}` (this device only).
+- **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; every reading is an entry in `localStorage.jurnal` (`{id, capitol, data, sters?}`; deletions are tombstones, so devices can be merged later). `localStorage.citite` (`{"ioan/1": "2026-12-24"}`, last date per chapter) is derived from it. Always go through `window.__citite` (`Base.astro`). This device only.
 - **Rereading** updates the date of the star; a second tap on the same day undoes it. `localStorage.ultima-citire` is the last chapter reached („Continuă”). No accounts, no server: clearing browser data clears the stars.
 - **Autoscroll** (`lib/derulare.ts`, ported from the Canon project): „Derulează” in the chapter's bottom bar; stops at the chapter's star unless „skip_next” is on. Keys `derulare-viteza`, `derulare-continua`.
-- **Citirea zilei**: on great feasts, their Gospel (`lib/calendar.ts`, includes the Pascha computation); otherwise the four Gospels in order, one chapter a day from January 1 (`lib/citire.ts`). It is *not* the full lectionary, so never label it as such.
+- **Great feasts** show their Gospel (`lib/calendar.ts`, includes the Pascha computation). It is *not* the full lectionary, so never label it as such.
+- **Citirea ta** (`/biblia/citirea`, history at `/biblia/citirea/istoric`): the whole Bible without Psalms from 1 January 2027, four targets at once, no daily goal. All arithmetic is in `lib/plan-citire.ts`; dates, plurals, rounding and „Continuă” in `lib/citirea-ui.ts`. Word counts are embedded by `DateCitire.astro`; chapter pages fetch `/biblia/api/cuvinte.json` only when needed.
 - **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
 - The first opening of the installed app each day lands here; later openings resume the last page.
 

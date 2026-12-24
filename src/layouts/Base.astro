@@ -55,12 +55,14 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
     <!-- Prevent flash of wrong theme (FOUC) - runs BEFORE any CSS -->
     <script is:inline>
       (function() {
-        const theme = localStorage.getItem('theme')
+        // Cu memoria blocată în browser, localStorage aruncă; restul scriptului trebuie să meargă oricum
+        const salvat = (cheie) => { try { return localStorage.getItem(cheie); } catch { return null; } };
+        const theme = salvat('theme')
           || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.classList.toggle('dark', theme === 'dark');
         document.documentElement.classList.toggle('light', theme === 'light');
         // Mărimea literei la citit (Setări)
-        const litera = localStorage.getItem('litera');
+        const litera = salvat('litera');
         if (litera) document.documentElement.dataset.litera = litera;
         // Bara de status are culoarea benzii (valorile --banda din global.css)
         const BENZI = {
@@ -74,20 +76,73 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
         };
         window.__baraStatus();
 
-        // Capitolele citite: { "ioan/1": "2026-12-24", ... }, ținute doar pe acest dispozitiv
+        // Jurnalul citirilor, sursa de adevăr: [{ id, capitol: "ioan/1", data: "2026-12-24", sters?: true }].
+        // O intrare nu se scoate și nu se schimbă, doar se marchează ștearsă: două dispozitive se unesc prin reuniune.
+        // `citite` e derivat din el: ultima dată a fiecărui capitol, { "ioan/1": "2026-12-24" }.
+        const eCapitol = (c) => typeof c === 'string' && /^[a-z0-9-]+\/[1-9]\d*$/.test(c);
+        const eData = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
+        const citeste = (cheie) => {
+          try { return JSON.parse(localStorage.getItem(cheie)); } catch { return null; }
+        };
+        // Tot jurnalul, cu tot cu șterse. Ce e doar în `citite` (stelele de dinainte de jurnal, sau puse de o
+        // pagină veche din cache) intră cu id determinist, ca două dispozitive să nu-l dubleze.
+        const jurnalIntreg = () => {
+          const brut = citeste('jurnal');
+          const j = (Array.isArray(brut) ? brut : [])
+            .filter((e) => e && typeof e.id === 'string' && eCapitol(e.capitol) && eData(e.data));
+          const stiute = new Set(j.map((e) => `${e.capitol}:${e.data}`));
+          for (const [capitol, data] of Object.entries(citeste('citite') || {})) {
+            if (eCapitol(capitol) && eData(data) && !stiute.has(`${capitol}:${data}`)) j.push({ id: `m:${capitol}:${data}`, capitol, data });
+          }
+          return j;
+        };
+        const ultimele = (j) => {
+          const c = {};
+          for (const e of j) if (!e.sters && !(c[e.capitol] >= e.data)) c[e.capitol] = e.data;
+          return c;
+        };
+        // Întâi jurnalul: dacă nu încape, `citite` rămâne neatins
+        const scrie = (j) => {
+          try {
+            for (const [cheie, v] of [['jurnal', j], ['citite', ultimele(j)]]) {
+              const text = JSON.stringify(v);
+              if (localStorage.getItem(cheie) !== text) localStorage.setItem(cheie, text);
+            }
+          } catch { /* memorie plină sau blocată */ }
+        };
         window.__citite = {
-          toate() {
-            try { return JSON.parse(localStorage.getItem('citite') || '{}'); } catch { return {}; }
-          },
+          toate() { return ultimele(jurnalIntreg()); },
           are(cheie) { return cheie in this.toate(); },
           azi() { return new Date().toLocaleDateString('sv'); },
+          jurnal() { return jurnalIntreg().filter((e) => !e.sters); },
+          /** Întoarce id-ul intrării (cel existent, dacă ziua e deja trecută) sau null la date greșite. */
+          adauga(capitol, data) {
+            if (!eCapitol(capitol) || !eData(data)) return null;
+            const j = jurnalIntreg();
+            let e = j.find((x) => !x.sters && x.capitol === capitol && x.data === data);
+            if (!e) {
+              // Nu crypto.randomUUID: lipsește pe http
+              e = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), capitol, data };
+              j.push(e);
+            }
+            scrie(j);
+            return e.id;
+          },
+          sterge(id) {
+            const j = jurnalIntreg();
+            for (const e of j) if (e.id === id) e.sters = true;
+            scrie(j);
+          },
+          /** Butonul „Am citit”: data de azi adaugă o citire; o dată mai veche (sau niciuna) o anulează pe ultima. */
           pune(cheie, data) {
-            const c = this.toate();
-            if (data) c[cheie] = data;
-            else delete c[cheie];
-            localStorage.setItem('citite', JSON.stringify(c));
+            const ultima = this.toate()[cheie];
+            if (data && (data === this.azi() || !ultima || data >= ultima)) { this.adauga(cheie, data); return; }
+            const j = jurnalIntreg();
+            for (const e of j) if (e.capitol === cheie && e.data === ultima) e.sters = true;
+            scrie(j);
           },
         };
+        scrie(jurnalIntreg());
       })();
     </script>
 

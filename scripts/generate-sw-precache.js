@@ -16,6 +16,7 @@ const pachete = new Map(); // nume → { url: conținut }
 /** /biblia/api/<testament>/<carte>/… și /biblia/<testament>/<carte>/… → <carte>; restul → secțiunea */
 function pachetul(url) {
   const p = url.split('/').filter(Boolean);
+  if (p[1] === 'citirea') return 'pagini'; // /biblia/citirea/istoric/ nu e o carte
   if (p[0] === 'biblia') return (p[1] === 'api' ? p[3] : p[2]) ?? 'pagini';
   return p.length > 1 ? p[0] : 'pagini';
 }

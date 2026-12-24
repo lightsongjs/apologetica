@@ -1,0 +1,11 @@
+---
+/** Se vede în locul citirii tale când lipsește JavaScript sau browserul nu lasă pagina să țină minte. */
+---
+
+<p id="fara-memorie" class="py-6">Citirea ta se ține doar pe acest dispozitiv, așa că pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat. Textul Bibliei se citește și fără ele.</p>
+<script is:inline>
+  try {
+    localStorage.getItem('jurnal'); // aruncă dacă memoria e blocată
+    document.getElementById('fara-memorie').hidden = true;
+  } catch {}
+</script>

@@ -1,0 +1,6 @@
+---
+/** Datele provocării de citire, puse în pagină; se citesc cu dateDinPagina(). */
+import { dateCitire } from '../lib/date-citire';
+---
+
+<script id="date-citire" type="application/json" is:inline set:html={JSON.stringify(dateCitire()).replace(/</g, '\\u003c')} />

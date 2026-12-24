@@ -30,11 +30,11 @@ test('citirea pe rând acoperă cele 89 de capitole, iar prăznuirile duc la pag
   }
 });
 
-test('ziua de azi duce la capitol, iar „Am citit” aprinde steaua', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-27T10:00:00'));
+test('la praznic, Evanghelia lui duce la capitol, iar „Am citit” aprinde steaua', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-25T10:00:00'));
   await page.goto('/biblia');
-  await expect(page.locator('#azi-zi')).toHaveText('27');
-  await expect(page.locator('#chip-nume')).toContainText('Ștefan');
+  await expect(page.locator('#azi-zi')).toHaveText('25');
+  await expect(page.locator('#azi-citeste')).toContainText('Nașterea Domnului');
   await page.locator('.bolta').scrollIntoViewIfNeeded();
   await expect(page.locator('#azi-stele')).toHaveText('Fiecare capitol citit aprinde o stea.');
 
@@ -47,6 +47,14 @@ test('ziua de azi duce la capitol, iar „Am citit” aprinde steaua', async ({ 
   await page.locator('.bolta').scrollIntoViewIfNeeded();
   await expect(page.locator('#azi-stele')).toHaveText('O stea aprinsă din 1346.');
   await expect(page.locator('#azi-citeste')).toContainText('Recitește');
+});
+
+test('în zilele obișnuite rămâne doar rândul citirii, iar chipul zilei ține calendarul', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-27T10:00:00'));
+  await page.goto('/biblia');
+  await expect(page.locator('#chip-nume')).toContainText('Ștefan');
+  await expect(page.locator('#azi-citeste')).toBeHidden();
+  await expect(page.locator('#citirea')).toBeVisible();
 });
 
 test('trimiterile scrise pe scurt', () => {

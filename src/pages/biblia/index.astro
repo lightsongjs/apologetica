@@ -1,12 +1,12 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Bolta from '../../components/Bolta.astro';
+import DateCitire from '../../components/DateCitire.astro';
 import { getCollection } from 'astro:content';
 import { existsSync } from 'node:fs';
 import { BOOKS_METADATA } from '../../lib/bible-books';
 import { virgula } from '../../lib/bible-format';
 import { PRAZNICE_FIXE, PRAZNICE_PASCALE } from '../../lib/calendar';
-import { CITIRI } from '../../lib/citire';
 import { chip, PRAZNUIRI } from '../../lib/chipuri';
 
 // Cuprinsul, pe părțile Bibliei (după codul cărții din bible-books.ts)
@@ -36,7 +36,7 @@ const cuprins = (['VT', 'NT'] as const).map((testament) => ({
 
 // Textul versetelor de pe prima pagină, luat din Biblie la build: "luca/2/11" → text
 const numeCarte = Object.fromEntries(BOOKS_METADATA.NT.map((b) => [b.slug, b.name_ro]));
-const cautate = [...CITIRI, ...Object.values(PRAZNICE_FIXE), ...Object.values(PRAZNICE_PASCALE)];
+const cautate = [...Object.values(PRAZNICE_FIXE), ...Object.values(PRAZNICE_PASCALE)];
 const pericope = (await getCollection('biblia')).filter((p) => p.data.testament === 'NT');
 const versete: Record<string, string> = {};
 for (const { carte, capitol, verset } of cautate) {
@@ -72,7 +72,7 @@ const date = { versete, chipuri, peRand, numeCarte };
 ---
 
 <Base title="Biblia Ortodoxă" headerTitle="Apologetica" activeTab="biblia" maxWidth="lat">
-  <!-- Întâi căutarea; ziua de azi stă pe un singur rând -->
+  <!-- Întâi căutarea, apoi citirea ta, pe un singur rând; la praznice, și Evanghelia lor -->
   <section slot="banda" class="banda registru px-4 pt-2 pb-6">
     <div class="max-w-2xl mx-auto">
       <div class="cautare">
@@ -90,7 +90,7 @@ const date = { versete, chipuri, peRand, numeCarte };
       </div>
 
       <div id="azi">
-        <a id="azi-citeste" class="azi-rand" href="/biblia/noul-testament/matei/1">
+        <a id="azi-citeste" class="azi-rand" hidden>
           <time class="azi-data"><strong id="azi-zi" class="titlu"></strong><span id="azi-luna"></span></time>
           <span>
             <span id="azi-praznic" class="block text-aur"></span>
@@ -98,8 +98,16 @@ const date = { versete, chipuri, peRand, numeCarte };
             <span id="azi-buton" class="block underline decoration-aur underline-offset-4 mt-1"></span>
           </span>
         </a>
+        <a id="citirea" class="azi-rand" href="/biblia/citirea/">
+          <span class="azi-data"><strong id="citirea-cat" class="titlu"><span class="stea" aria-hidden="true"></span></strong><span id="citirea-ce"></span></span>
+          <span>
+            <span id="citirea-titlu" class="titlu block">Citirea ta</span>
+            <span id="citirea-tinta" class="block mt-0.5">Toată Biblia, cu 4 ținte</span>
+          </span>
+          <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+        </a>
+        <p id="azi-continua" class="azi-legaturi" hidden></p>
         <p class="azi-legaturi">
-          <a id="azi-continua" hidden></a>
           <button id="azi-psalmi" type="button">Psalmi</button>
           <a href="#bolta">Bolta ta</a>
         </p>
@@ -667,7 +675,9 @@ const date = { versete, chipuri, peRand, numeCarte };
       Object.keys(window.__citite.toate()).forEach(function(k) { var b = k.split('/')[0]; pe[b] = (pe[b] || 0) + 1; });
       bookCards.forEach(function(c) {
         var n = pe[c.dataset.bookSlug];
-        if (n) c.querySelector('.citit-din').innerHTML = '<span class="stea" aria-hidden="true"></span> ' + n + ' din ' + c.dataset.chapters;
+        if (n) c.querySelector('.citit-din').innerHTML = n >= c.dataset.chapters
+          ? n + ' <span class="stea" role="img" aria-label="citită toată"></span>'
+          : n + ' din ' + c.dataset.chapters;
       });
       switchTab(activeTab);
 
@@ -702,6 +712,9 @@ const date = { versete, chipuri, peRand, numeCarte };
   .mode-btn { position: relative; z-index: 1; flex: 1; padding: 0.55rem 0; font-size: 0.95rem; font-weight: 500; cursor: pointer; }
 
   .azi-rand { display: grid; grid-template-columns: auto 1fr; gap: 1rem; align-items: center; margin-top: 1.1rem; font-size: 0.95rem; line-height: 1.35; }
+  #azi-citeste[hidden] { display: none; }
+  #citirea { grid-template-columns: auto 1fr auto; }
+  #citirea-titlu { font-size: 1.4rem; }
   .azi-data { display: grid; place-content: center; justify-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; line-height: 1; font-size: 0.85rem; box-shadow: inset 0 0 0 2px var(--color-aur), inset 0 0 0 5px var(--banda), inset 0 0 0 5.75px var(--color-aur); }
   .azi-data strong { font-size: 1.75rem; line-height: 1; color: var(--color-aur); }
   #azi-verset { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 1.15rem; line-height: 1.25; text-wrap: wrap; }
@@ -711,9 +724,10 @@ const date = { versete, chipuri, peRand, numeCarte };
   .salt { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.9rem 0; border-bottom: 1px solid var(--linie); color: var(--color-on-surface-variant); }
   .salt .titlu { font-size: 1.75rem; color: var(--color-primary); }
 
-  .azi-legaturi { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 0.5rem; }
+  .azi-legaturi { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.4rem; }
+  .azi-legaturi[hidden] { display: none; }
+  .azi-rand + .azi-legaturi { margin-top: 0.4rem; }
   .azi-legaturi :is(a, button) { cursor: pointer; padding: 0.5rem 0; text-decoration: underline; text-decoration-color: var(--color-aur); text-underline-offset: 5px; }
-  .azi-legaturi a[hidden] { display: none; }
 
   @media (min-width: 56rem) {
     .azi { background: radial-gradient(circle at 72% 50%, #2f5fa8, var(--banda) 24rem); padding-block: 2.5rem 3.25rem; }
@@ -777,18 +791,62 @@ const date = { versete, chipuri, peRand, numeCarte };
   }
 </style>
 
+<DateCitire />
 <script id="date-azi" type="application/json" is:inline set:html={JSON.stringify(date).replace(/</g, '\\u003c')} />
 
 <script>
   import { praznicul, praznicUrmator, ziuaDinAn, ziUTC } from '../../lib/calendar';
   import { salturi } from '../../lib/referinta';
-  import { CITIRI } from '../../lib/citire';
   import { PRAZNUIRI } from '../../lib/chipuri';
+  import { calculeaza, START } from '../../lib/plan-citire';
+  import { cate, dateDinPagina, deUndeContinui, minuteTinta, procente, ziua } from '../../lib/citirea-ui';
 
   const date = JSON.parse(document.getElementById('date-azi')!.textContent!);
   const el = (id: string) => document.getElementById(id)!;
   const w = window as any;
   w.__salturi = salturi;
+
+  /** Rândul provocării și „Continuă”; întoarce locurile de unde poți continua. */
+  function arataCitirea() {
+    const { carti, cuvinte } = dateDinPagina();
+    const azi: string = w.__citite.azi();
+    const jurnal = w.__citite.jurnal();
+    const rez = calculeaza(jurnal, cuvinte, azi);
+    const tinta = rez.tinte.find((t) => t.id === rez.tintaUrmata);
+
+    const scrie = (cat: string, ce: string, titlu: string, sub: string) => {
+      el('citirea-cat').textContent = cat;
+      el('citirea-ce').textContent = ce;
+      el('citirea-titlu').textContent = titlu;
+      el('citirea-tinta').textContent = sub;
+    };
+    if (!rez.inceput) {
+      const [numar, ...cuvant] = cate(rez.zilePanaLaStart, '1 zi', 'zile').split(' ');
+      scrie(numar, cuvant.join(' '), `Începi pe ${ziua(START, START)}`, 'Toată Biblia, cu 4 ținte');
+    } else {
+      const cat = procente(rez.procent).replace('sub ', '<');
+      if (rez.terminat) scrie(cat, 'citit', 'Ai citit toată Biblia', `Ai terminat pe ${ziua(rez.dataFinal!, azi)}`);
+      else scrie(cat, 'citit',
+        rez.dataFinal ? `Termini pe ${ziua(rez.dataFinal, azi)}` : rez.capitoleCitite ? 'Citirea ta' : 'Începe citirea',
+        !tinta ? 'Termenele au trecut, citirea merge înainte'
+        : !rez.ritm ? 'Data la care termini apare când citești'
+        : `Ținta acum: ${tinta.nume}, ${tinta.atinsa ? 'în grafic' : `încă ${minuteTinta(tinta, rez.ritm).inca} min pe zi`}`);
+    }
+
+    let ultima: string | undefined;
+    try { ultima = JSON.parse(localStorage.getItem('ultima-citire')!)?.cale; } catch { /* nimic de continuat */ }
+    const locuri = deUndeContinui(carti, jurnal, azi, ultima);
+    const rand = el('azi-continua');
+    rand.textContent = 'Continuă ';
+    for (const l of locuri) {
+      const a = document.createElement('a');
+      a.href = l.href;
+      a.textContent = l.nume;
+      rand.append(a, ' ');
+    }
+    rand.hidden = !locuri.length;
+    return locuri;
+  }
 
   function arataZiua() {
     const acum = new Date();
@@ -802,28 +860,25 @@ const date = { versete, chipuri, peRand, numeCarte };
     el('bolta-zi').textContent = String(acum.getDate());
     el('bolta-luna').textContent = luna('long');
 
+    // La praznice, Evanghelia lor
     const praznic = praznicul(zi);
     const urmator = praznicUrmator(zi);
-    // Spune de unde vine citirea: de la praznic sau din rândul Evangheliilor
-    el('azi-praznic').textContent = praznic ? praznic.nume : 'Evangheliile, pe rând';
     el('azi-urmeaza').textContent = urmator
       ? `${urmator.peste === 1 ? 'Mâine' : `Peste ${urmator.peste} zile`}: ${urmator.nume}`
       : '';
-
-    const citire = praznic ?? CITIRI[n % CITIRI.length];
-    const cheie = `${citire.carte}/${citire.capitol}`;
-    el('azi-verset').textContent = date.versete[`${cheie}/${citire.verset}`];
-    el('azi-buton').textContent = `${w.__citite.are(cheie) ? 'Recitește' : 'Citește'} ${date.numeCarte[citire.carte]} ${citire.capitol}`;
-    const rand = el('azi-citeste') as HTMLAnchorElement;
-    rand.href = `/biblia/noul-testament/${cheie}`;
-
-    const ultima = JSON.parse(localStorage.getItem('ultima-citire') || 'null');
-    const continua = el('azi-continua') as HTMLAnchorElement;
-    if (ultima && ultima.cale !== rand.getAttribute('href')) {
-      continua.textContent = `Continuă ${ultima.nume}`;
-      continua.href = ultima.cale;
-      continua.hidden = false;
+    if (praznic) {
+      const cheie = `${praznic.carte}/${praznic.capitol}`;
+      el('azi-praznic').textContent = praznic.nume;
+      el('azi-verset').textContent = date.versete[`${cheie}/${praznic.verset}`];
+      el('azi-buton').textContent = `${w.__citite.are(cheie) ? 'Recitește' : 'Citește'} ${date.numeCarte[praznic.carte]} ${praznic.capitol}`;
+      const rand = el('azi-citeste') as HTMLAnchorElement;
+      rand.href = `/biblia/noul-testament/${cheie}`;
+      rand.hidden = false;
     }
+
+    const continui = arataCitirea();
+    // Pe boltă pâlpâie steaua care urmează: a praznicului sau a capitolului de unde continui
+    const cheie = praznic ? `${praznic.carte}/${praznic.capitol}` : continui[0]?.cheie ?? '';
 
     // Bolta se desenează când ajungi la ea, ca să vezi cum se aprinde steaua nouă
     new IntersectionObserver((intrari, obs) => {

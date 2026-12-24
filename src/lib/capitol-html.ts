@@ -36,6 +36,8 @@ export function capitolHtml({ bookSlug, chapterNum, pericopes }: CapitolDate): s
     <button type="button" class="am-citit" data-cheie="${bookSlug}/${chapterNum}" aria-pressed="false" disabled>
       <span class="stea" aria-hidden="true"></span>
       <span class="am-citit-text">Am citit</span>
+      <span class="am-citit-nota">Apasă ca să aprinzi steaua</span>
     </button>
+    <a class="spre-citirea" href="/biblia/citirea/">Citirea ta</a>
   </article>`;
 }

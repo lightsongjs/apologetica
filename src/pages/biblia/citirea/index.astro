@@ -1,0 +1,219 @@
+---
+import Base from '../../../layouts/Base.astro';
+import DateCitire from '../../../components/DateCitire.astro';
+import FaraMemorie from '../../../components/FaraMemorie.astro';
+import IstoricCitire from '../../../components/IstoricCitire.astro';
+import { TINTE } from '../../../lib/plan-citire';
+---
+
+<Base title="Citirea ta" headerTitle="Citirea ta" backHref="/biblia/" activeTab="biblia" maxWidth="full" hideBottomNav={true}>
+  <section slot="banda" class="banda registru px-4 pt-3 pb-8">
+    <div id="ct-rezultat" class="ct-lat" aria-live="polite">
+      <p id="ct-eticheta">Toată Biblia, fără Psalmi</p>
+      <p id="ct-data" class="titlu text-aur">Citirea ta</p>
+      <p id="ct-procent"></p>
+    </div>
+  </section>
+
+  <div class="ct-lat pt-5 pb-8">
+    <FaraMemorie />
+    <div id="ct" class="ct-coloane" hidden>
+      <div class="ct-coloana">
+        <section id="ct-ritm">
+          <label for="ct-cursor">Dacă aș citi <span id="ct-minute"></span> min pe zi</label>
+          <input id="ct-cursor" type="range" min="1" max="60" step="1" />
+          <div class="ct-sub">
+            <span id="ct-media" class="ct-nota"></span>
+            <button id="ct-inapoi" type="button" class="ct-legatura" hidden>Ritmul meu</button>
+          </div>
+        </section>
+
+        <section id="ct-tinte">
+          <h2 class="titlu ct-titlu">Cele 4 ținte</h2>
+          <p class="ct-nota mt-1.5">Minutele pe zi de care ai nevoie <span id="ct-de-cand">de acum înainte</span>. <span id="ct-linie"></span></p>
+          <ul>
+            {TINTE.map((t) => (
+              <li class="tinta" data-tinta={t.id}>
+                <div class="tinta-rand">
+                  <span><span class="titlu">{t.nume}</span> <span class="tinta-data ct-nota"></span></span>
+                  <strong class="tinta-nevoie"></strong>
+                </div>
+                <div class="tinta-bara" aria-hidden="true"><i></i><b></b></div>
+                <div class="tinta-rand">
+                  <span class="tinta-stare"></span>
+                  <strong class="tinta-aleasa"><span class="stea text-aur" aria-hidden="true"></span> Ținta ta acum</strong>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="titlu ct-titlu">Cât ai citit</h2>
+          {[['VT', 'Vechiul Testament'], ['NT', 'Noul Testament']].map(([t, nume]) => (
+            <div class="parcurs" data-testament={t}>
+              <div class="tinta-rand"><span>{nume}</span><span class="parcurs-cat"></span></div>
+              <div class="parcurs-bara" aria-hidden="true"><i></i></div>
+            </div>
+          ))}
+          <p id="ct-psalmi" class="ct-nota mt-3"></p>
+        </section>
+
+        <a class="ct-istoric" href="/biblia/citirea/istoric/">Istoricul pe zile <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a>
+      </div>
+      <div class="ct-lateral"><IstoricCitire maxim={6} /></div>
+    </div>
+  </div>
+  <DateCitire />
+</Base>
+
+<style is:global>
+  /* Antetul și coloanele, pe aceeași lățime */
+  #antet > div, .ct-lat { max-width: 67.5rem; margin-inline: auto; }
+
+  #ct-data { font-size: clamp(2.4rem, 11.5vw, 2.9rem); margin-top: 0.15rem; }
+  #ct-procent:empty { display: none; }
+  #ct-procent { margin-top: 0.35rem; }
+
+  .ct-coloane { display: grid; gap: 1.5rem 4rem; }
+  .ct-coloane[hidden], .ct-lateral { display: none; }
+  .ct-coloana { display: flex; flex-direction: column; gap: 1.6rem; min-width: 0; }
+  @media (min-width: 56rem) {
+    .ct-coloane { grid-template-columns: 7fr 6fr; padding-top: 0.75rem; }
+    .ct-lateral { display: block; min-width: 0; }
+    .ct-istoric { display: none !important; }
+  }
+
+  #ct-ritm label { font-weight: 600; }
+  #ct-cursor { display: block; width: 100%; height: 2.75rem; accent-color: var(--color-primary); cursor: pointer; }
+  .ct-sub { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
+  .ct-sub button { cursor: pointer; white-space: nowrap; }
+
+  .tinta { padding: 0.8rem 0; border-bottom: 1px solid var(--linie); }
+  .tinta-rand { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.95rem; }
+  .tinta .titlu { font-size: 1.4rem; margin-right: 0.25rem; }
+  .tinta strong { font-weight: 600; white-space: nowrap; }
+  .tinta-nevoie { font-size: 1rem; }
+  .tinta-aleasa { visibility: hidden; }
+  .tinta[data-aleasa] .tinta-aleasa { visibility: visible; }
+  .tinta .stea { vertical-align: -0.1em; }
+  .tinta-bara { position: relative; height: 12px; margin: 0.55rem 0 0.45rem; border-radius: 3px; background: var(--linie); }
+  .tinta-bara i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--color-on-surface-variant) 62%, var(--linie)); }
+  .tinta[data-atinsa] .tinta-bara i { background: var(--color-primary); }
+  .tinta[data-aleasa] .tinta-bara i { background: var(--color-aur); }
+  .tinta-bara b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--color-chinovar); }
+  .dark .tinta-bara b { background: color-mix(in srgb, var(--color-chinovar) 60%, white); box-shadow: 0 0 0 1px var(--color-bg); }
+  .tinta-bara b[hidden], .tinta[data-incheiata] .tinta-bara { display: none; }
+
+  .parcurs { margin-top: 0.7rem; }
+  .parcurs-bara { height: 8px; margin-top: 0.3rem; border-radius: 3px; background: var(--linie); }
+  .parcurs-bara i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+
+  .ct-istoric { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; border-block: 1px solid var(--linie); color: var(--color-primary); }
+</style>
+
+<script>
+  import { calculeaza, START } from '../../../lib/plan-citire';
+  import { cate, dateDinPagina, minute, minuteTinta, procente, ritmAratat, ziua, type Intrare } from '../../../lib/citirea-ui';
+
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const c = (window as any).__citite;
+
+  if (c) {
+    const { carti, cuvinte } = dateDinPagina();
+    const cursor = el<HTMLInputElement>('ct-cursor');
+    let incercat: number | undefined; // minutele puse din cursor, cât timp nu e ritmul real
+
+    function arata() {
+      const azi: string = c.azi();
+      const jurnal: Intrare[] = c.jurnal();
+      const real = calculeaza(jurnal, cuvinte, azi);
+      const rez = incercat === undefined ? real : calculeaza(jurnal, cuvinte, azi, incercat);
+      const ritmReal = ritmAratat(real.ritm); // 0: încă n-are ritm
+      const inceputul = ziua(START, azi);
+
+      // Capul paginii
+      let eticheta: string, mare: string;
+      const cat = real.inceput ? `Ai citit ${procente(real.procent)} din Biblie` : '';
+      let sub = cat;
+      if (real.terminat) [eticheta, mare] = ['Ai citit toată Biblia. Ai terminat pe', ziua(real.dataFinal!, azi)];
+      else if (incercat !== undefined) [eticheta, mare] = [`Cu ${minute(incercat)} pe zi ai termina pe`, ziua(rez.dataFinal!, azi)];
+      else if (!real.inceput) {
+        eticheta = real.zilePanaLaStart === 1 ? 'Mâine începe' : `Mai ${real.zilePanaLaStart < 2 ? 'e' : 'sunt'} ${cate(real.zilePanaLaStart, 'o zi', 'zile')} până începe`;
+        mare = inceputul;
+        sub = 'Ce citești până atunci aprinde stele, dar nu intră în ținte.';
+      } else if (real.dataFinal) [eticheta, mare] = ['În ritmul tău de acum termini pe', ziua(real.dataFinal, azi)];
+      else {
+        eticheta = 'Până acum ai citit';
+        mare = procente(real.procent);
+        sub = real.ritm === null || !real.capitoleCitite
+          ? 'Data la care termini apare după primul capitol citit.'
+          : 'N-ai citit nimic în ultimele 14 zile, așa că nu se vede când termini.';
+      }
+      el('ct-eticheta').textContent = eticheta;
+      el('ct-data').textContent = mare;
+      el('ct-procent').textContent = real.terminat ? '' : sub;
+
+      // Cursorul
+      el('ct-ritm').hidden = real.terminat;
+      cursor.max = String(Math.max(60, Math.ceil(ritmReal / 10) * 10));
+      const pus = incercat ?? (ritmReal || 20);
+      cursor.value = String(pus);
+      cursor.setAttribute('aria-valuetext', `${minute(pus)} pe zi`);
+      el('ct-minute').textContent = String(pus);
+      const zileRitm = Math.min(14, Math.round((Date.parse(azi) - Date.parse(START)) / 86_400_000) + 1);
+      el('ct-media').textContent = !ritmReal ? 'Mută cursorul ca să vezi când ai termina.'
+        : zileRitm < 14 ? `Media ta de până acum: ${ritmReal} min` : `Media ta pe 14 zile: ${ritmReal} min`;
+      el('ct-inapoi').hidden = incercat === undefined;
+      el('ct-inapoi').textContent = ritmReal ? 'Ritmul meu' : 'Renunță';
+
+      // Țintele
+      const arePas = incercat !== undefined || ritmReal > 0;
+      const pas = rez.ritm ?? 0;
+      const scara = Math.max(60, pas * 1.2);
+      el('ct-de-cand').textContent = real.inceput ? 'de acum înainte' : `de pe ${inceputul}`;
+      el('ct-linie').textContent = !arePas ? '' : incercat === undefined ? 'Linia roșie e ritmul tău.' : 'Linia roșie e ritmul încercat.';
+      el('ct-tinte').querySelector<HTMLElement>('.ct-nota')!.hidden = real.terminat || real.tinte.every((t) => t.trecuta);
+      for (const t of rez.tinte) {
+        const li = document.querySelector<HTMLElement>(`[data-tinta="${t.id}"]`)!;
+        const q = (s: string) => li.querySelector<HTMLElement>(s)!;
+        const { nevoie, inca } = minuteTinta(t, rez.ritm);
+        const incheiata = t.trecuta || rez.terminat;
+        li.toggleAttribute('data-incheiata', incheiata);
+        li.toggleAttribute('data-atinsa', arePas && t.atinsa);
+        li.toggleAttribute('data-aleasa', t.id === rez.tintaUrmata && arePas);
+        q('.tinta-data').textContent = ziua(t.data, azi);
+        q('.tinta-nevoie').textContent = incheiata ? '' : `${nevoie} min pe zi`;
+        q('.tinta-bara i').style.width = `${Math.min(100, (t.minutePeZi / scara) * 100)}%`;
+        q('.tinta-bara b').style.left = `${(pas / scara) * 100}%`;
+        q('.tinta-bara b').hidden = !arePas;
+        q('.tinta-stare').textContent =
+          rez.terminat ? (t.atinsa ? 'Atinsă' : 'Ai terminat după acest termen')
+          : t.trecuta ? 'Termenul a trecut'
+          : !arePas ? `Cam ${cate(Math.ceil(t.capitolePeZi), 'un capitol', 'capitole')} pe zi`
+          : t.atinsa ? 'În grafic' : `Încă ${inca} min pe zi`;
+      }
+
+      // Cât s-a citit din fiecare Testament, de la START încoace
+      const citite = new Set(jurnal.filter((i) => i.data >= START && i.data <= azi).map((i) => i.capitol));
+      for (const t of ['VT', 'NT']) {
+        const ale = carti.filter((b) => b.testament === t && b.inTinta);
+        const total = ale.reduce((s, b) => s + b.capitole, 0);
+        const slug = new Set(ale.map((b) => b.slug));
+        const n = [...citite].filter((k) => k in cuvinte && slug.has(k.split('/')[0])).length;
+        const rand = document.querySelector<HTMLElement>(`[data-testament="${t}"]`)!;
+        rand.querySelector('.parcurs-cat')!.textContent = `${n} din ${cate(total, 'un capitol', 'capitole')}`;
+        rand.querySelector<HTMLElement>('i')!.style.width = `${(n / total) * 100}%`;
+      }
+      const psalmi = [...citite].filter((k) => k.startsWith('psalmi/')).length;
+      el('ct-psalmi').textContent = `Psalmii nu intră în ținte${psalmi ? `: ${psalmi === 1 ? 'unul citit' : `${psalmi} citiți`} separat` : ''}.${
+        real.inceput ? '' : ` Capitolele se numără de pe ${inceputul}.`}`;
+      el('ct').hidden = false;
+    }
+
+    cursor.addEventListener('input', () => { incercat = Number(cursor.value); arata(); });
+    el('ct-inapoi').addEventListener('click', () => { incercat = undefined; arata(); cursor.focus(); });
+    document.addEventListener('citiri', arata);
+    arata();
+  }
+</script>

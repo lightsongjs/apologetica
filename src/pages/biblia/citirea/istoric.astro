@@ -1,0 +1,15 @@
+---
+import Base from '../../../layouts/Base.astro';
+import DateCitire from '../../../components/DateCitire.astro';
+import FaraMemorie from '../../../components/FaraMemorie.astro';
+import IstoricCitire from '../../../components/IstoricCitire.astro';
+---
+
+<Base title="Istoricul citirii" headerTitle="Istoric" backHref="/biblia/citirea/" activeTab="biblia" hideBottomNav={true}>
+  <div slot="banda" class="banda registru h-2"></div>
+  <div class="pt-5 pb-8">
+    <FaraMemorie />
+    <IstoricCitire />
+  </div>
+  <DateCitire />
+</Base>
