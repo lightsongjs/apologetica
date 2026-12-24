@@ -234,6 +234,8 @@ Gold (`--color-aur`) is for stars, haloes, fillets and the main button. `--rubri
 Order: search (the reason people open it), one compact row for today, the books, the saint of the day, the vault. Search and the first books must fit on a phone screen without scrolling (tested in `tests/bolta.spec.ts`). `lib/referinta.ts` turns „ps 50” or „ioan 3 16” into a direct link in every search mode.
 
 - **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; stored in `localStorage.citite` as `{"ioan/1": "2026-12-24"}` (this device only).
+- **Rereading** updates the date of the star; a second tap on the same day undoes it. `localStorage.ultima-citire` is the last chapter reached („Continuă”). No accounts, no server: clearing browser data clears the stars.
+- **Autoscroll** (`lib/derulare.ts`, ported from the Canon project): „Derulează” in the chapter's bottom bar; stops at the chapter's star unless „skip_next” is on. Keys `derulare-viteza`, `derulare-continua`.
 - **Citirea zilei**: on great feasts, their Gospel (`lib/calendar.ts`, includes the Pascha computation); otherwise the four Gospels in order, one chapter a day from January 1 (`lib/citire.ts`). It is *not* the full lectionary, so never label it as such.
 - **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
 - The first opening of the installed app each day lands here; later openings resume the last page.

@@ -94,6 +94,9 @@ const capitol = capitolHtml({
       <a href="/biblia#cuprins" class="flex-1 flex items-center justify-center gap-2 hover:text-primary">
         <span class="material-symbols-outlined text-xl">toc</span> Cuprins
       </a>
+      <button id="derulare-porneste" type="button" disabled class="flex-1 flex items-center justify-center gap-1.5 cursor-pointer text-primary font-semibold">
+        <span class="material-symbols-outlined text-2xl">play_arrow</span> Derulează
+      </button>
       {bookMeta.tema_slug && (
         <a href={`/teme/${bookMeta.tema_slug}`} class="flex-1 flex items-center justify-center gap-2 hover:text-primary">
           <span class="material-symbols-outlined text-xl">info</span> Despre carte
@@ -101,6 +104,15 @@ const capitol = capitolHtml({
       )}
     </div>
   </nav>
+
+  <!-- Derularea automată: cât merge, rămân pe ecran doar textul și aceste butoane -->
+  <div id="derulare" class="pastila" role="group" aria-label="Derulare automată" hidden>
+    <button id="derulare-incet" type="button" aria-label="Mai încet"><span class="material-symbols-outlined">remove</span></button>
+    <span aria-live="polite">viteza <strong id="derulare-nivel">4</strong></span>
+    <button id="derulare-repede" type="button" aria-label="Mai repede"><span class="material-symbols-outlined">add</span></button>
+    <button id="derulare-continua" type="button" aria-pressed="false" aria-label="Treci singur la capitolul următor" title="Treci singur la capitolul următor"><span class="material-symbols-outlined">skip_next</span></button>
+    <button id="derulare-opreste" type="button" aria-label="Oprește derularea"><span class="material-symbols-outlined">stop</span></button>
+  </div>
 </Base>
 
 <style is:global>
@@ -109,8 +121,31 @@ const capitol = capitolHtml({
   :root[data-litera="2"] { --litera: 1.375rem; }
   :root[data-litera="3"] { --litera: 1.625rem; }
 
-  .citire-jos #antet { transform: translateY(-100%); }
-  .citire-jos #bara-citire { transform: translateY(100%); }
+  :is(.citire-jos, .derulare) #antet { transform: translateY(-100%); }
+  :is(.citire-jos, .derulare) #bara-citire { transform: translateY(100%); }
+
+  .pastila {
+    position: fixed;
+    z-index: 45;
+    left: 50%;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: var(--banda);
+    color: #f6f1e2;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    box-shadow: 0 0 0 1.5px var(--color-aur);
+  }
+  .pastila[hidden] { display: none; }
+  .pastila strong { display: inline-block; min-width: 1.4rem; font-size: 1.1rem; color: var(--color-aur); }
+  .pastila button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; cursor: pointer; }
+  .pastila button:hover { background: rgb(255 255 255 / 0.15); }
+  .pastila button:disabled { opacity: 0.35; cursor: default; }
+  .pastila button[aria-pressed="true"] { background: var(--color-aur); color: #2b1d04; }
 
   .capitol > h2 {
     font-size: clamp(2.6rem, 12vw, 3.6rem);
@@ -198,6 +233,7 @@ const capitol = capitolHtml({
 
 <script>
   import { capitolHtml } from '../../../../lib/capitol-html';
+  import { pregatesteDerularea } from '../../../../lib/derulare';
 
   const continut = document.getElementById('chapters-content')!;
   const sentinel = document.getElementById('load-sentinel')!;
@@ -225,34 +261,47 @@ const capitol = capitolHtml({
       const newPath = `/biblia/${testament}/${carte}/${topChapter}`;
       history.replaceState(null, '', newPath);
       localStorage.setItem('pwa-last-path', newPath);
+      tineMinteUltimul(topChapter);
       if (titluAntet) titluAntet.textContent = `${nume} ${topChapter}`;
     }
   }, { rootMargin: '-20% 0px -60% 0px' });
 
-  // Prima pagină propune de aici „Continuă”
-  localStorage.setItem('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${initialChapter}`, nume: `${nume} ${initialChapter}` }));
+  // „Continuă” de pe prima pagină: capitolul la care ai ajuns, nu cel la care ai intrat
+  function tineMinteUltimul(ch: number) {
+    localStorage.setItem('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${ch}`, nume: `${nume} ${ch}` }));
+  }
+  tineMinteUltimul(initialChapter);
 
   function pregateste(capitol: Element) {
     chapterObserver.observe(capitol.querySelector('[data-chapter-marker]')!);
     const buton = capitol.querySelector<HTMLButtonElement>('.am-citit')!;
-    arata(buton, citite.are(buton.dataset.cheie));
+    arata(buton);
     buton.disabled = false; // abia acum apăsarea chiar se ține minte
   }
 
-  function arata(buton: HTMLElement, citit: boolean) {
-    buton.setAttribute('aria-pressed', String(citit));
-    buton.querySelector('.am-citit-text')!.textContent = citit ? 'Citit. Steaua s-a aprins pe boltă.' : 'Am citit';
+  function arata(buton: HTMLElement) {
+    const data: string | undefined = citite.toate()[buton.dataset.cheie!];
+    const pe = data && new Date(`${data}T12:00`).toLocaleDateString('ro', { day: 'numeric', month: 'long', year: data.slice(0, 4) === citite.azi().slice(0, 4) ? undefined : 'numeric' });
+    buton.setAttribute('aria-pressed', String(!!data));
+    buton.querySelector('.am-citit-text')!.textContent =
+      !data ? 'Am citit' : data === citite.azi() ? 'Citit azi. Steaua e aprinsă pe boltă.' : `Citit pe ${pe}. Apasă dacă l-ai recitit.`;
   }
 
+  // Prima apăsare pune data de azi (și la recitire: steaua rămâne aprinsă, se schimbă ziua);
+  // a doua apăsare în aceeași zi îndreaptă o apăsare greșită.
+  const inainte: Record<string, string | undefined> = {};
   continut.addEventListener('click', (e) => {
     const buton = (e.target as Element).closest<HTMLElement>('.am-citit');
     if (!buton) return;
-    const citit = buton.getAttribute('aria-pressed') !== 'true';
-    citite.pune(buton.dataset.cheie, citit);
-    arata(buton, citit);
+    const cheie = buton.dataset.cheie!;
+    const data = citite.toate()[cheie];
+    const citit = data !== citite.azi();
+    if (citit) inainte[cheie] = data;
+    citite.pune(cheie, citit ? citite.azi() : inainte[cheie]);
+    arata(buton);
     buton.classList.toggle('aprinsa', citit);
     // Bolta de pe prima pagină arată o dată aprinderea stelei noi
-    if (citit) sessionStorage.setItem('stea-noua', buton.dataset.cheie!);
+    if (citit && !data) sessionStorage.setItem('stea-noua', cheie);
     else sessionStorage.removeItem('stea-noua');
   });
 
@@ -288,6 +337,8 @@ const capitol = capitolHtml({
     }, 300);
   }, { passive: true });
   document.addEventListener('focusin', () => document.documentElement.classList.remove('citire-jos'));
+
+  pregatesteDerularea(continut, () => [...continut.querySelectorAll<HTMLElement>('.am-citit')]);
 
   const loadObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && !loadingNext && currentChapter < maxChapter) loadNextChapter();

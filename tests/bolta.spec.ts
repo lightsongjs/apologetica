@@ -88,3 +88,52 @@ test('căutarea pe pași găsește textul versetului', async ({ page }) => {
   await page.click('#vf-search-btn');
   await expect(page.locator('#vf-result a')).toContainText('Căci Dumnezeu așa a iubit lumea');
 });
+
+test('recitirea păstrează steaua și schimbă ziua', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-27T10:00:00'));
+  await page.goto('/biblia/noul-testament/iuda/1');
+  await page.evaluate(() => localStorage.setItem('citite', '{"iuda/1":"2026-12-12"}'));
+  await page.reload();
+  const buton = page.locator('.am-citit');
+  const data = () => page.evaluate(() => JSON.parse(localStorage.citite)['iuda/1']);
+  await expect(buton).toContainText('Citit pe 12 decembrie');
+  await buton.click();
+  await expect(buton).toHaveAttribute('aria-pressed', 'true');
+  expect(await data()).toBe('2026-12-27');
+  await buton.click(); // apăsare greșită: revine la ziua dinainte
+  expect(await data()).toBe('2026-12-12');
+});
+
+test('derularea automată merge, își schimbă viteza și se oprește la steaua capitolului', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/biblia/noul-testament/ioan/1');
+  await page.evaluate(() => localStorage.setItem('derulare-viteza', '9'));
+  await page.reload();
+  await page.click('#derulare-porneste');
+  await expect(page.locator('#derulare')).toBeVisible();
+  await page.click('#derulare-repede');
+  await expect(page.locator('#derulare-nivel')).toHaveText('10');
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(40);
+
+  // Aproape de sfârșitul capitolului: se oprește singură, cu steaua pe ecran
+  await page.evaluate(() => {
+    const r = document.querySelector('.am-citit')!.getBoundingClientRect();
+    scrollBy(0, r.top + r.height / 2 - innerHeight * 0.65);
+  });
+  await expect(page.locator('#derulare')).toBeHidden({ timeout: 8000 });
+  await expect(page.locator('.am-citit').first()).toBeInViewport();
+  const oprit = await page.evaluate(() => scrollY);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => scrollY)).toBe(oprit);
+});
+
+test('„Continuă” duce la capitolul la care ai ajuns derulând', async ({ page }) => {
+  await page.goto('/biblia/noul-testament/ioan/3');
+  // Capitolul următor se încarcă abia când te apropii de el
+  await page.locator('.am-citit').first().scrollIntoViewIfNeeded();
+  await expect(page.locator('[data-chapter-marker="4"]')).toBeAttached();
+  await page.locator('[data-chapter-marker="4"]').evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - innerHeight * 0.3));
+  await expect(page).toHaveURL(/ioan\/4$/);
+  await page.goto('/biblia');
+  await expect(page.locator('#azi-continua')).toHaveText('Continuă Ioan 4');
+});
