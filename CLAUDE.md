@@ -156,8 +156,8 @@ Implementation: `src/lib/wiki-links.ts` — applied to conversation responses, p
 - **Astro 5** (static output, PWA-enabled)
 - **Tailwind CSS 4** + Typography plugin
 - **Marked** for markdown → HTML (not Astro's `<Content />`)
-- **Literata** serif font (primary, everywhere), Material Symbols Outlined icons — loaded as a subset via `icon_names=` in `src/layouts/Base.astro`; **a new icon must be added to that list** (alphabetical) or it renders as plain text
-- Primary color: `#1A237E` (oxford-navy)
+- **Caudex** (titles, class `titlu`) and **Literata** (reading), self-hosted through Fontsource; Material Symbols Outlined icons — loaded as a subset via `icon_names=` in `src/layouts/Base.astro`; **a new icon must be added to that list** (alphabetical) or it renders as plain text
+- Primary color: depends on the section (`<html data-ton>`), see Design System
 
 ---
 
@@ -190,7 +190,7 @@ The site is a fully offline-capable PWA. Users can install it to their home scre
 The cache name in `public/sw.js` controls cache invalidation:
 
 ```js
-const CACHE_NAME = 'apologetica-v4';
+const CACHE_NAME = 'apologetica-v5';
 ```
 
 **Bump the version** (e.g., `v1` → `v2`) after major deploys (redesigns, structural changes). This wipes the old cache and re-downloads everything. For normal content updates (new pages, edited text), no version bump is needed — stale-while-revalidate handles it automatically.
@@ -201,39 +201,43 @@ const CACHE_NAME = 'apologetica-v4';
 
 ---
 
-## Design System — Scholarly Editorial
+## Design System — Bolta și zidul pictat
 
-Design mockups are in `stitch_extracted/stitch/` with `screen.png` + `code.html` per page. Design rules in `stitch_extracted/stitch/oxford_scholarly/DESIGN.md`.
+Inspired by the painted churches of Bucovina: a blue vault with gold stars, painted walls framed by fillets. Everything lives in `src/styles/global.css`; use its variables, never hard-coded hex values in pages.
 
-### Core Decisions (apply to all pages)
+### Section colors
 
-| Decision | Rule |
-|----------|------|
-| **Primary color** | `#1A237E` (oxford-navy), not `#1754cf` |
-| **Font** | Literata serif everywhere (body + headlines) |
-| **Body text color** | `#29343a` (on-surface), never pure black |
-| **Header title** | Always "Apologetica" — section is indicated by bottom nav active state |
-| **Header left** | Back button (arrow_back) on inner pages, menu_book icon on home |
-| **Header right** | Search icon + Settings icon (gear dropdown with theme toggle) |
-| **Bottom nav** | 5 tabs: Biblia, Discuții, Teme, Persoane, Locuri — no CAUTĂ tab |
-| **Bottom nav style** | Frosted glass (`bg-white/95 backdrop-blur-md`), thin top border, no pill container |
-| **Bottom nav active** | Primary color + filled icon (`FILL 1`), inactive = `slate-400` |
-| **No borders** | Prefer tonal shifts (background color changes) over 1px borders for sectioning |
-| **Shadows** | Ambient shadows only (6% opacity, 24px blur), no harsh drop shadows |
-| **Image placeholders** | Missing images show `person` / `location_on` icon on slate-100 background |
+`Base.astro` sets `<html data-ton>` from `activeTab`; `--color-primary` and `--banda` follow it, in light and dark.
 
-### List Page Pattern (Persoane, Locuri, Teme, Discuții)
+| Section | Color |
+|---------|-------|
+| Biblia | Voroneț blue `#1b3f78` |
+| Discuții | Humor red `#8e2f1e` |
+| Teme | Sucevița green `#2c5a45` |
+| Persoane | Moldovița ochre `#85590f` |
+| Locuri | Arbore blue-green `#1d5f68` |
 
-| Element | Rule |
-|---------|------|
-| **Search bar** | On page (not pinned), header search icon scrolls to it + auto-focus |
-| **Card images** | `rounded-2xl` (rounded square), `grayscale` filter, 80×80px area |
-| **Card name** | `text-sm font-bold text-primary`, truncate |
-| **Card description** | `text-[11px] text-on-surface-variant`, `line-clamp-2` |
-| **Load more** | "Încarcă mai multe..." italic link, first 20 items shown |
-| **Card spacing** | `gap-3` between cards |
+Gold (`--color-aur`) is for stars, haloes, fillets and the main button. `--rubrica` is for verse numbers and pericope titles (red in light mode, gold in dark). Dark mode is deep blue, not black. If a `--banda` value changes, change `BENZI` in `Base.astro` too (status bar color).
 
-### Exceptions
+### Building blocks
 
-- **Biblia page** has its own layout (3-column grid, search toggles, VT/NT tabs) — treat separately
-- Each page gets redesigned individually — do not batch-apply changes without reviewing mockup
+| Piece | Where |
+|-------|-------|
+| Colored page head with title + search | `components/Banda.astro` (slot `banda` of `Base`) |
+| List filter (diacritics-insensitive) | `lib/filtru.ts`, on `.item-card[data-cauta]`, groups `.grup` |
+| Portrait niche (`.nisa`) | `lib/chipuri.ts`: short name, initial, color by `tip`; **halo only for persons named saints in their file** |
+| Text sections | `Intrari`, `Cronologie`, `Citate`, `Subteme` components — no boxes, no cards |
+| Chapter HTML | `lib/capitol-html.ts`, shared by the build and the infinite scroll |
+
+### Home page (`/biblia`) = today
+
+- **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; stored in `localStorage.citite` as `{"ioan/1": "2026-12-24"}` (this device only).
+- **Citirea zilei**: on great feasts, their Gospel (`lib/calendar.ts`, includes the Pascha computation); otherwise the four Gospels in order, one chapter a day from January 1 (`lib/citire.ts`). It is *not* the full lectionary, so never label it as such.
+- **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
+- The first opening of the installed app each day lands here; later openings resume the last page.
+
+### Rules
+
+- Left-aligned text, never justified. Sentence case, no all-caps labels.
+- Separate with space, or one `--linie` rule between list rows; no cards or shadows.
+- Motion only where it answers something: today's star, a star being lit, bars hiding while reading.

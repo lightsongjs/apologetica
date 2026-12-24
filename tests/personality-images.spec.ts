@@ -9,7 +9,7 @@ test.describe('Personality Images', () => {
     { slug: 'ignatie-teoforul', name: 'Ignatie Teoforul' },
     { slug: 'irineu', name: 'Irineu' },
     { slug: 'isaia', name: 'Isaia' },
-    { slug: 'manase', name: 'Manase' },
+    { slug: 'manase-patriarhul', name: 'Manase' },
     { slug: 'policarp', name: 'Policarp' }
   ];
 
@@ -17,35 +17,10 @@ test.describe('Personality Images', () => {
     test(`should load image for ${personality.name}`, async ({ page }) => {
       await page.goto(`/personalitati/${personality.slug}`);
 
-      // Wait for the profile image to be visible
-      const profileImage = page.locator('.bg-cover.rounded-full').first();
-      await expect(profileImage).toBeVisible();
-
-      // Get the background-image style
-      const backgroundImage = await profileImage.getAttribute('style');
-      console.log(`${personality.name} background-image: ${backgroundImage}`);
-
-      // Check that there's a background image set
-      expect(backgroundImage).toContain('background-image: url');
-
-      // Extract URL from the style
-      const urlMatch = backgroundImage?.match(/url\("(.+?)"\)/);
-      if (urlMatch) {
-        const imageUrl = urlMatch[1];
-        console.log(`Testing image URL: ${imageUrl}`);
-
-        // Test if the image URL is accessible
-        const response = await page.request.get(imageUrl);
-        console.log(`${personality.name} image status: ${response.status()}`);
-
-        // Should return 200 OK
-        expect(response.status()).toBe(200);
-
-        // Should be an image (including SVG)
-        const contentType = response.headers()['content-type'];
-        console.log(`${personality.name} content-type: ${contentType}`);
-        expect(contentType).toMatch(/image\/(jpeg|jpg|png|webp|svg\+xml)/);
-      }
+      // The portrait sits in the niche from the page head, and must really load
+      const portret = page.locator('.banda .nisa img');
+      await expect(portret).toBeVisible();
+      await expect.poll(() => portret.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     });
   }
 });

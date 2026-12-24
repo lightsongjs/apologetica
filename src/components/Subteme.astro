@@ -1,0 +1,46 @@
+---
+/** Lista de subteme: pliabilă pe telefon, coloană fixă pe ecran lat. */
+interface Props { items: { href: string; title: string; active: boolean; isParent: boolean }[] }
+const { items } = Astro.props;
+---
+
+<details class="subteme">
+  <summary>
+    <span>Subteme ({items.length - 1})</span>
+    <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+  </summary>
+  <nav aria-label="Subteme">
+    {items.map((i) => (
+      <a href={i.href} aria-current={i.active ? 'page' : undefined} class:list={{ parinte: i.isParent }}>{i.title}</a>
+    ))}
+  </nav>
+</details>
+
+<script>
+  // Pe ecran lat lista stă mereu deschisă
+  const lat = matchMedia('(min-width: 56rem)');
+  const pune = () => document.querySelectorAll<HTMLDetailsElement>('.subteme').forEach((d) => { d.open = lat.matches; });
+  pune();
+  lat.addEventListener('change', pune);
+</script>
+
+<style is:global>
+  .subteme { background: color-mix(in srgb, var(--color-primary) 8%, transparent); border-radius: 0.5rem; }
+  .subteme summary { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1rem; font-weight: 600; color: var(--color-primary); cursor: pointer; list-style: none; }
+  .subteme summary::-webkit-details-marker { display: none; }
+  .subteme summary .material-symbols-outlined { transition: transform 0.2s; }
+  .subteme[open] summary .material-symbols-outlined { transform: rotate(180deg); }
+  .subteme nav { padding: 0 1rem 0.75rem; }
+  .subteme a { display: block; padding: 0.55rem 0 0.55rem 0.9rem; line-height: 1.35; border-left: 3px solid var(--linie); }
+  .subteme a:hover { color: var(--color-primary); }
+  .subteme a.parinte { font-weight: 600; }
+  .subteme a[aria-current] { border-color: var(--color-aur); color: var(--color-primary); font-weight: 650; }
+
+  @media (min-width: 56rem) {
+    .cu-subteme { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 3.5rem; align-items: start; }
+    .cu-subteme .subteme { position: sticky; top: 5rem; max-height: calc(100vh - 6rem); overflow-y: auto; background: none; }
+    .cu-subteme .subteme summary { pointer-events: none; padding-left: 0; }
+    .cu-subteme .subteme summary .material-symbols-outlined { display: none; }
+    .cu-subteme .subteme nav { padding-left: 0; }
+  }
+</style>

@@ -1,0 +1,21 @@
+---
+/** Capul paginilor de secțiune: titlul și căutarea, pe culoarea secțiunii. */
+interface Props { titlu: string; rezumat?: string; cauta?: string }
+const { titlu, rezumat, cauta } = Astro.props;
+---
+
+<div class="banda registru px-4 pt-5 pb-8">
+  <div class="max-w-4xl mx-auto">
+    <h2 class="titlu text-[2.6rem] md:text-6xl">{titlu}</h2>
+    {rezumat && <p class="mt-1.5 max-w-[60ch] opacity-90">{rezumat}</p>}
+    {cauta && (
+      <div class="cautare mt-5 max-w-xl">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input id="search-input" type="search" enterkeyhint="search" autocomplete="off" placeholder={cauta} aria-label={cauta} />
+        <button id="search-clear" type="button" class="hidden" aria-label="Șterge căutarea">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+    )}
+  </div>
+</div>

@@ -6,8 +6,8 @@
   "start_url": "/biblia/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#0B0B0E",
-  "background_color": "#0B0B0E",
+  "theme_color": "#112b55",
+  "background_color": "#112b55",
   "icons": [
     {
       "src": "/pwa-192x192.png",

@@ -1,0 +1,20 @@
+---
+import { marked } from 'marked';
+import type { Intrare } from '../lib/sectiuni';
+interface Props { titlu: string; intrari: Intrare[] }
+const { titlu, intrari } = Astro.props;
+---
+
+{intrari.length > 0 && (
+  <section class="sectiune">
+    <h2 class="sectiune-titlu">{titlu}</h2>
+    <ol class="cronologie ml-2">
+      {intrari.map((i) => (
+        <li>
+          <h3>{i.link ? <a href={i.link} class="text-primary hover:underline">{i.title}</a> : i.title}</h3>
+          <div class="prose" set:html={marked(i.description)} />
+        </li>
+      ))}
+    </ol>
+  </section>
+)}

@@ -1,55 +1,260 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* Fonturi servite de pe site (merg și offline): Caudex = titluri, Literata = citit. */
+@import "@fontsource/caudex/400.css";
+@import "@fontsource/caudex/700.css";
+@import "@fontsource-variable/literata/opsz.css";
+@import "@fontsource-variable/literata/opsz-italic.css";
+
 @theme {
-  --color-primary: #1A237E;
-  --color-primary-dim: #151b60;
-  --color-bg: #f7f9fc;
-  --color-bg-dark: #111621;
-  --font-family-display: "Literata", serif;
-  --font-family-headline: "Literata", serif;
-  --font-family-body: "Literata", serif;
+  /* Culoarea secțiunii; se schimbă după <html data-ton> (vezi mai jos) */
+  --color-primary: #1b3f78;
+  --color-primary-dim: #142f5b;
+  --color-bg: #eef2f3;
 
-  /* Scholarly Editorial surface hierarchy */
+  --font-titlu: "Caudex", "Literata Variable", serif;
+  --font-serif: "Literata Variable", "Literata", serif;
+
   --color-surface: #ffffff;
-  --color-surface-container: #e8eff4;
-  --color-surface-container-low: #f0f4f8;
-  --color-surface-container-lowest: #ffffff;
-  --color-on-surface: #29343a;
-  --color-on-surface-variant: #566168;
-  --color-outline: #717c84;
-  --color-outline-variant: #a8b3bb;
+  --color-on-surface: #1f2a3a;
+  --color-on-surface-variant: #55637a;
 
-  /* Dark mode colors - based on Pencil design */
-  --color-dark-bg-page: #0B0B0E;
-  --color-dark-bg-surface: #16161A;
-  --color-dark-bg-elevated: #1A1A1E;
-  --color-dark-text-primary: #FAFAF9;
-  --color-dark-text-secondary: #6B6B70;
-  --color-dark-border: #2A2A2E;
-  --color-dark-accent: #6366F1;
+  /* Pigmenții zidului pictat */
+  --color-aur: #e3b84e;
+  --color-chinovar: #a5301c;
 }
 
 @variant dark (&:where(.dark, .dark *));
 
+/* ── Cele cinci culori ale secțiunilor, după bisericile pictate din Bucovina ──
+   Biblia: albastru de Voroneț · Discuții: roșu de Humor · Teme: verde de Sucevița ·
+   Persoane: ocru de Moldovița · Locuri: verde-azur de Arbore */
 html {
+  --banda: #1b3f78;
+  --banda-jos: #12305f;
+  --rubrica: #a5301c;
+  --linie: #d3dbe2;
+  --inel-stea: #ffffff;
   -webkit-tap-highlight-color: transparent;
   color-scheme: light;
+  scroll-padding-top: 5rem;
 }
+html[data-ton="discutii"] { --color-primary: #8e2f1e; --color-primary-dim: #6d2316; --banda: #8e2f1e; }
+html[data-ton="teme"] { --color-primary: #2c5a45; --color-primary-dim: #1f4333; --banda: #2c5a45; }
+html[data-ton="persoane"] { --color-primary: #7d5510; --color-primary-dim: #5f400b; --banda: #85590f; }
+html[data-ton="locuri"] { --color-primary: #1d5f68; --color-primary-dim: #15474e; --banda: #1d5f68; }
 
 html.dark {
   color-scheme: dark;
-  --color-primary: #818CF8;
-  --color-primary-dim: #6366F1;
-  --color-on-surface: #E8E6E3;
-  --color-on-surface-variant: #9C9CA2;
+  --color-bg: #0c182c;
+  --color-surface: #14243f;
+  --color-primary: #a3bfec;
+  --color-primary-dim: #7fa2dc;
+  --color-on-surface: #e7e5da;
+  --color-on-surface-variant: #a1aec2;
+  --banda: #112b55;
+  --banda-jos: #0c182c;
+  --rubrica: #e3b84e;
+  --linie: #25385a;
 }
+html.dark[data-ton="discutii"] { --color-primary: #eda28e; --color-primary-dim: #d98770; --banda: #59201a; }
+html.dark[data-ton="teme"] { --color-primary: #9acbae; --color-primary-dim: #78b190; --banda: #1c3d30; }
+html.dark[data-ton="persoane"] { --color-primary: #e2bf6c; --color-primary-dim: #c9a24a; --banda: #4d370f; }
+html.dark[data-ton="locuri"] { --color-primary: #8dcad2; --color-primary-dim: #6bafb8; --banda: #14434a; }
 
 body {
-  font-family: "Literata", serif;
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
-  text-align: justify;
 }
+
+:focus-visible {
+  outline: 2px solid var(--color-aur);
+  outline-offset: 2px;
+}
+
+.titlu {
+  font-family: var(--font-titlu);
+  font-weight: 400;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+/* ── Banda pictată din capul paginii ── */
+.banda {
+  background: var(--banda);
+  color: #f6f1e2;
+}
+/* Chenarul de registru: linie de aur, culoare, linie de aur */
+.registru {
+  position: relative;
+}
+.registru::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background: linear-gradient(var(--color-aur) 0 2px, transparent 2px 5px, var(--color-aur) 5px 6px);
+}
+
+/* Câmp de căutare așezat pe bandă */
+.cautare {
+  position: relative;
+  color: #f6f1e2;
+}
+.cautare input {
+  width: 100%;
+  font-size: 1rem;
+  padding: 0.7rem 2.75rem;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.13);
+  color: inherit;
+  outline: none;
+}
+.cautare input::placeholder { color: rgb(246 241 226 / 0.72); }
+.cautare input:focus { background: rgb(255 255 255 / 0.2); box-shadow: 0 0 0 2px var(--color-aur); }
+.cautare > .material-symbols-outlined {
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 1.25rem;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.cautare > button {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0.35rem;
+  line-height: 0;
+}
+.cautare > button .material-symbols-outlined { font-size: 1.25rem; }
+
+/* ── Nișele cu chipuri ── */
+.nisa {
+  --fresca: #6e7784;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 999px 999px 0.25rem 0.25rem;
+  background: var(--fresca);
+  box-shadow: inset 0 0 0 3px var(--fresca), inset 0 0 0 4.5px rgb(246 241 226 / 0.55);
+  color: #f6f1e2;
+}
+.nisa[data-culoare="aur"] { --fresca: #a87a1a; }
+.nisa[data-culoare="rosu"] { --fresca: #953522; }
+.nisa[data-culoare="albastru"] { --fresca: #24508f; }
+.nisa[data-culoare="verde"] { --fresca: #34664f; }
+.nisa[data-culoare="ocru"] { --fresca: #97671a; }
+.nisa[data-culoare="pamant"] { --fresca: #7b5233; }
+.nisa[data-culoare="azur"] { --fresca: #356d8a; }
+.nisa[data-culoare="visiniu"] { --fresca: #6b2a3c; }
+.nisa span {
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-family: var(--font-titlu);
+  font-size: clamp(1.6rem, 28cqw, 5rem);
+  line-height: 1;
+}
+.nisa-cadru { container-type: inline-size; }
+/* Nimbul: numai la sfinți */
+.nisa[data-nimb="true"] span {
+  background: var(--color-aur);
+  color: #3a2705;
+  box-shadow: 0 0 0 2px var(--fresca), 0 0 0 3.5px var(--color-aur);
+}
+.nisa span[data-lung] { font-size: clamp(0.8rem, 15cqw, 2.4rem); }
+.nisa img {
+  position: absolute;
+  inset: 7px;
+  width: calc(100% - 14px);
+  height: calc(100% - 14px);
+  object-fit: cover;
+  object-position: top;
+  border-radius: inherit;
+}
+
+/* ── Rânduri de listă (locuri, teme, discuții) ── */
+.rand { display: block; padding: 0.85rem 0; border-bottom: 1px solid var(--linie); }
+.rand[hidden], .grup[hidden], .item-card[hidden] { display: none; }
+.rand > span { display: block; font-size: 0.95rem; line-height: 1.45; color: var(--color-on-surface-variant); }
+.rand > .titlu { font-size: 1.3rem; line-height: 1.22; color: var(--color-on-surface); transition: color 0.15s; }
+.rand:hover > .titlu { color: var(--color-primary); }
+.rand > .titlu + span { margin-top: 0.2rem; }
+.rand-mare { padding: 1.25rem 0; }
+.rand-mare > .titlu { font-size: 1.65rem; }
+.rand-mare > .text-primary { color: var(--color-primary); margin-top: 0.35rem; }
+
+/* ── Secțiuni de text (persoane, locuri, teme, discuții): fără chenare ── */
+.sectiune + .sectiune { margin-top: 2.75rem; }
+.sectiune-titlu {
+  font-family: var(--font-titlu);
+  font-size: 1.6rem;
+  line-height: 1.15;
+  color: var(--color-primary);
+  margin-bottom: 0.9rem;
+  text-wrap: balance;
+}
+.intrare { padding: 1rem 0; border-top: 1px solid var(--linie); }
+.intrare:last-child { border-bottom: 1px solid var(--linie); }
+.intrare-titlu { display: block; font-weight: 650; font-size: 1.05rem; line-height: 1.35; margin-bottom: 0.25rem; }
+a.intrare-titlu { color: var(--color-primary); }
+a.intrare-titlu:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.citat { padding-left: 1.1rem; border-left: 3px solid var(--color-aur); }
+.citat + .citat { margin-top: 1.5rem; }
+.citat p { font-size: 1.125rem; line-height: 1.6; }
+.citat cite { display: block; margin-top: 0.35rem; font-style: normal; font-weight: 600; color: var(--rubrica); }
+
+.cronologie > li { position: relative; padding: 0 0 1.5rem 1.75rem; border-left: 2px solid var(--linie); }
+.cronologie > li:last-child { padding-bottom: 0; }
+.cronologie > li::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 0.35rem;
+  width: 14px;
+  height: 14px;
+  background: var(--color-primary);
+  clip-path: var(--stea);
+}
+.cronologie h3 { font-weight: 650; line-height: 1.35; margin-bottom: 0.25rem; }
+
+html { --stea: polygon(50% 0, 60% 26%, 85% 15%, 74% 40%, 100% 50%, 74% 60%, 85% 85%, 60% 74%, 50% 100%, 40% 74%, 15% 85%, 26% 60%, 0 50%, 26% 40%, 15% 15%, 40% 26%); }
+.stea { display: inline-block; width: 1em; height: 1em; background: currentColor; clip-path: var(--stea); }
+
+.prose {
+  --tw-prose-body: var(--color-on-surface);
+  --tw-prose-headings: var(--color-on-surface);
+  --tw-prose-bold: var(--color-on-surface);
+  --tw-prose-links: var(--color-primary);
+  --tw-prose-bullets: var(--color-primary);
+  --tw-prose-counters: var(--color-primary);
+  --tw-prose-quotes: var(--color-on-surface);
+  --tw-prose-quote-borders: var(--color-aur);
+  --tw-prose-th-borders: var(--color-primary);
+  --tw-prose-td-borders: var(--linie);
+  --tw-prose-hr: var(--linie);
+  max-width: 68ch;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+.prose :where(a) { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.prose :where(h2, h3) { font-family: var(--font-titlu); font-weight: 700; line-height: 1.2; }
+.prose :where(table) { display: block; overflow-x: auto; font-size: 0.95rem; }
+.prose.corp :where(h2) { font-size: 1.6rem; font-weight: 400; color: var(--color-primary); margin: 2.75rem 0 0.9rem; }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
 
 .line-clamp-2 {
   display: -webkit-box;
@@ -62,84 +267,12 @@ body {
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
 }
 
-/* Safe area utilities for iOS notch/home indicator */
-.pt-safe {
-  padding-top: env(safe-area-inset-top);
-}
-
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-/* Dark mode: global overrides for all light-themed elements */
-.dark .bg-white,
-.dark .bg-white\/80,
-.dark .bg-white\/95,
-.dark .bg-\[\#FAFAFA\] {
-  background-color: #16161A !important;
-}
-.dark .bg-gray-50,
-.dark .bg-slate-50,
-.dark .bg-stone-50 {
-  background-color: #1A1A1E !important;
-}
-.dark .bg-gray-100,
-.dark .bg-slate-100 {
-  background-color: #222228 !important;
-}
-/* Colored -50 backgrounds → subtle dark tints */
-.dark .bg-red-50 {
-  background-color: #2A1A1E !important;
-}
-.dark .bg-amber-50,
-.dark .bg-orange-50 {
-  background-color: #2A2418 !important;
-}
-.dark .bg-yellow-50 {
-  background-color: #2A2818 !important;
-}
-.dark .bg-blue-50,
-.dark .bg-indigo-50,
-.dark .bg-sky-50 {
-  background-color: #181C2A !important;
-}
-.dark .bg-violet-50,
-.dark .bg-pink-50 {
-  background-color: #221A2A !important;
-}
-.dark .bg-teal-50 {
-  background-color: #1A2A28 !important;
-}
-/* Colored borders */
-.dark .border-gray-200,
-.dark .border-gray-100,
-.dark .border-slate-100,
-.dark .border-slate-200,
-.dark .border-red-200\/60 {
-  border-color: #2A2A2E !important;
-}
-/* Text overrides */
-.dark .text-gray-900,
-.dark .text-slate-900 {
-  color: #E8E6E3 !important;
-}
-.dark .text-gray-500,
-.dark .text-slate-500,
-.dark .text-gray-600 {
-  color: #9C9CA2 !important;
-}
-.dark .text-gray-400,
-.dark .text-slate-400,
-.dark .text-slate-300 {
-  color: #7A7A82 !important;
-}
-/* Prose content in dark mode */
-.dark .prose {
-  --tw-prose-body: #E8E6E3;
-  --tw-prose-headings: #E8E6E3;
-  --tw-prose-bold: #E8E6E3;
-  --tw-prose-links: #818CF8;
-}
+/* Paginile care folosesc încă nuanțele Tailwind (căutare, liste de cărți) */
+.dark .bg-white { background-color: var(--color-surface) !important; }
+.dark :is(.bg-gray-50, .bg-slate-50, .bg-gray-100, .bg-slate-100) { background-color: #1a2d4d !important; }
+.dark :is(.border-gray-50, .border-gray-100, .border-gray-200, .border-slate-100, .border-slate-200) { border-color: var(--linie) !important; }
+.dark :is(.text-gray-900, .text-slate-900) { color: var(--color-on-surface) !important; }
+.dark :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-slate-400, .text-slate-500, .text-slate-600) { color: var(--color-on-surface-variant) !important; }
 
 /* Skip rendering for off-screen list items */
 .item-card {
@@ -153,4 +286,13 @@ input[type="search"]::-webkit-search-cancel-button,
 input[type="search"]::-webkit-search-decoration {
   -webkit-appearance: none;
   appearance: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,16 @@
+---
+interface Props { titlu: string; versete: { ref: string; text: string }[] }
+const { titlu, versete } = Astro.props;
+---
+
+{versete.length > 0 && (
+  <section class="sectiune">
+    <h2 class="sectiune-titlu">{titlu}</h2>
+    {versete.map((v) => (
+      <blockquote class="citat">
+        <p>„{v.text}”</p>
+        <cite>{v.ref}</cite>
+      </blockquote>
+    ))}
+  </section>
+)}

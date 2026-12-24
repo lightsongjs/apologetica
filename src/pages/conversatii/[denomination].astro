@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Banda from '../../components/Banda.astro';
 import { getCollection } from 'astro:content';
 
 const denominationLabels: Record<string, string> = {
@@ -28,24 +29,12 @@ const { topics } = Astro.props;
 const label = denominationLabels[denomination!] || denomination;
 ---
 
-<Base title={label} headerTitle={label} backHref="/conversatii" activeNav="home" activeTab="discutii">
-  <div class="space-y-2 pt-4">
-    <h3 class="text-xs font-semibold uppercase tracking-widest text-primary/70 px-1 pb-1">Alege un subiect</h3>
-
-    {topics.map((topic: any, index: number) => (
-      <a
-        href={`/conversatii/${topic.data.denomination}/${topic.id.split('/').pop()!.replace('.md', '')}`}
-        class="flex items-center gap-3 bg-white hover:bg-primary/5 p-2.5 rounded-lg cursor-pointer transition-all border border-transparent hover:border-primary/20 shadow-sm"
-      >
-        <div class="text-primary flex items-center justify-center rounded-lg bg-primary/10 shrink-0 size-8 text-xs font-bold">
-          {index + 1}
-        </div>
-        <div class="flex flex-col flex-1 justify-center min-w-0">
-          <p class="text-slate-900 text-sm font-semibold leading-tight">{topic.data.title}</p>
-        </div>
-        <div class="shrink-0 text-slate-300">
-          <span class="material-symbols-outlined text-lg">chevron_right</span>
-        </div>
+<Base title={label} headerTitle="Discuții" backHref="/conversatii" activeTab="discutii" maxWidth="lat">
+  <Banda slot="banda" titlu={label} />
+  <div class="pt-4 max-w-2xl mx-auto">
+    {topics.map((topic: any) => (
+      <a href={`/conversatii/${topic.data.denomination}/${topic.id.split('/').pop()!.replace('.md', '')}`} class="rand">
+        <span class="titlu">{topic.data.title}</span>
       </a>
     ))}
   </div>

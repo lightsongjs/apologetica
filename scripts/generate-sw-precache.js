@@ -23,12 +23,12 @@ async function walk(dir, base = '') {
 const pages = await walk(DIST);
 const assets = [];
 
-// Also collect hashed CSS/JS assets for precaching
+// Also collect hashed CSS/JS assets and the fonts Romanian and Greek text needs
 const assetsDir = join(DIST, '_astro');
 try {
   const files = await readdir(assetsDir);
   for (const f of files) {
-    if (/\.(css|js)$/.test(f)) assets.push('/_astro/' + f);
+    if (/\.(css|js)$/.test(f) || /^(caudex|literata)-(latin|latin-ext|greek)-(400|700|opsz)-.*\.woff2$/.test(f)) assets.push('/_astro/' + f);
   }
 } catch {}
 

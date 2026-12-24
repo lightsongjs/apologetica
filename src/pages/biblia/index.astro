@@ -1,64 +1,130 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Bolta from '../../components/Bolta.astro';
+import { getCollection } from 'astro:content';
+import { existsSync } from 'node:fs';
 import { BOOKS_METADATA } from '../../lib/bible-books';
+import { virgula } from '../../lib/bible-format';
+import { PRAZNICE_FIXE, PRAZNICE_PASCALE } from '../../lib/calendar';
+import { CITIRI } from '../../lib/citire';
+import { chip, PRAZNUIRI } from '../../lib/chipuri';
 
-const SHORT_NAMES: Record<string, string> = {
-  'deuteronomul': 'Deuteron.',
-  'judecatori': 'Judecăt.',
-  '1-paralipomena': 'I Paral.',
-  '2-paralipomena': 'II Paral.',
-  'ecclesiastul': 'Ecclesiast.',
-  'faptele-apostolilor': 'Fapte',
-  '1-tesaloniceni': 'I Tesal.',
-  '2-tesaloniceni': 'II Tesal.',
-  'ecclesiasticul': 'Ecclesiastic.',
-  'apocalipsa': 'Apocalipsa',
-};
+// Cuprinsul, pe părțile Bibliei (după codul cărții din bible-books.ts)
+const PARTI = {
+  VT: [
+    ['Pentateuhul', 1, 5],
+    ['Cărțile istorice', 6, 17],
+    ['Cărțile poetice și de înțelepciune', 18, 22],
+    ['Profeții mari', 23, 27],
+    ['Profeții mici', 28, 39],
+    ['Cărțile deuterocanonice', 40, 51],
+  ],
+  NT: [
+    ['Evangheliile și Faptele Apostolilor', 52, 56],
+    ['Epistolele Sfântului Apostol Pavel', 57, 70],
+    ['Epistolele sobornicești', 71, 77],
+    ['Apocalipsa', 78, 78],
+  ],
+} as const;
+const cuprins = (['VT', 'NT'] as const).map((testament) => ({
+  testament,
+  parti: PARTI[testament].map(([titlu, dela, panala]) => ({
+    titlu,
+    carti: BOOKS_METADATA[testament].filter((b) => b.code >= dela && b.code <= panala),
+  })),
+}));
 
-function displayName(slug: string, name_ro: string): string {
-  return SHORT_NAMES[slug] || name_ro;
+// Textul versetelor de pe prima pagină, luat din Biblie la build: "luca/2/11" → text
+const numeCarte = Object.fromEntries(BOOKS_METADATA.NT.map((b) => [b.slug, b.name_ro]));
+const cautate = [...CITIRI, ...Object.values(PRAZNICE_FIXE), ...Object.values(PRAZNICE_PASCALE)];
+const pericope = (await getCollection('biblia')).filter((p) => p.data.testament === 'NT');
+const versete: Record<string, string> = {};
+for (const { carte, capitol, verset } of cautate) {
+  const text = pericope
+    .filter((p) => p.data.book_romanian === numeCarte[carte] && p.data.chapter === capitol)
+    .map((p) => p.body?.match(new RegExp(`^${verset}\\.\\s+(.*)$`, 'm'))?.[1])
+    .find(Boolean);
+  if (!text) throw new Error(`Lipsește versetul ${carte} ${capitol}:${verset}`);
+  versete[`${carte}/${capitol}/${verset}`] = virgula(text).trim();
 }
 
-const vtBooks = BOOKS_METADATA.VT.map(book => ({
-  slug: book.slug,
-  name: displayName(book.slug, book.name_ro),
-  fullName: book.name_ro,
-  testament: 'VT',
-  chapters: book.chapters,
-}));
-
-const ntBooks = BOOKS_METADATA.NT.map(book => ({
-  slug: book.slug,
-  name: displayName(book.slug, book.name_ro),
-  fullName: book.name_ro,
-  testament: 'NT',
-  chapters: book.chapters,
-}));
+// Chipurile: cele cu zi de prăznuire, plus rândul pentru zilele fără
+const persoane = await getCollection('personalitati');
+const imagini = new Set(persoane.map((p) => p.data.image).filter((i) => existsSync(`public${i}`)));
+const cuZi = new Set(Object.values(PRAZNUIRI).flat());
+const chipuri = Object.fromEntries(
+  persoane
+    .map((p) => {
+      const c = chip(p, imagini);
+      const bio = (p.body ?? '').split(/^## Bio\s*$/m)[1]?.trim().split(/\r?\n\s*\r?\n/)[0] ?? '';
+      const text = bio
+        .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1')
+        .replace(/\[\[[^\]]*\/([^\]]+)\]\]/g, '$1')
+        .replace(/[*_]/g, '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .slice(0, 320);
+      return [c.slug, { ...c, text }] as const;
+    })
+    .filter(([slug, c]) => c.nimb || cuZi.has(slug)),
+);
+const peRand = Object.values(chipuri).filter((c) => c.nimb && !cuZi.has(c.slug)).map((c) => c.slug);
+const date = { versete, chipuri, peRand, numeCarte };
 ---
 
-<Base title="Biblia Ortodoxă" headerTitle="Apologetica" activeTab="biblia">
-  <div class="pt-2 pb-6">
+<Base title="Biblia Ortodoxă" headerTitle="Apologetica" activeTab="biblia" maxWidth="lat">
+  <!-- Azi: bolta, praznicul, versetul -->
+  <section slot="banda" class="azi banda registru" aria-label="Citirea de azi">
+    <div class="azi-interior">
+      <Bolta />
+      <div class="azi-text">
+        <h2 id="azi-praznic" class="titlu"></h2>
+        <blockquote id="azi-verset" class="titlu"></blockquote>
+        <a id="azi-citeste" class="azi-buton" href="/biblia/noul-testament/matei/1">Citește</a>
+        <p class="azi-legaturi">
+          <a id="azi-continua" hidden></a>
+          <a id="azi-psalm" href="/biblia/vechiul-testament/psalmi/1">Psalmul de azi</a>
+          <a href="#cuprins">Alege o carte</a>
+        </p>
+        <p id="azi-stele" class="azi-stele"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chipul zilei -->
+  <section id="chip" class="chip" aria-labelledby="chip-nume" hidden>
+    <a id="chip-nisa" class="nisa-cadru" tabindex="-1" aria-hidden="true"><div class="nisa"><span></span></div></a>
+    <div>
+      <p id="chip-fel" class="text-rubrica"></p>
+      <h2 class="titlu"><a id="chip-nume"></a></h2>
+      <p id="chip-titlu" class="text-on-surface-variant"></p>
+      <p id="chip-text" class="chip-text"></p>
+      <p id="chip-altii"></p>
+    </div>
+  </section>
+
+  <div id="cuprins" class="pt-4 pb-6 max-w-2xl mx-auto">
+    <h2 class="titlu text-3xl text-primary mb-5">Cărțile Bibliei</h2>
     <!-- Mode Segmented Control -->
-    <div id="mode-track" class="relative flex mb-3 bg-slate-100 dark:bg-[#1A1A1E] rounded-full p-0.5 border border-slate-200 dark:border-[#2A2A2E]">
-      <div id="mode-slider" class="absolute top-0.5 left-0.5 h-[calc(100%-4px)] rounded-full bg-primary shadow-md transition-all duration-300 ease-out" style="width: calc(33.333% - 2px);"></div>
-      <button id="mode-books" class="mode-btn relative z-10 flex-1 py-2.5 rounded-full text-[13px] font-medium text-white transition-colors duration-200">Cărți</button>
-      <button id="mode-verse" class="mode-btn relative z-10 flex-1 py-2.5 rounded-full text-[13px] font-medium text-on-surface-variant dark:text-on-surface-variant transition-colors duration-200">Verset</button>
-      <button id="mode-text" class="mode-btn relative z-10 flex-1 py-2.5 rounded-full text-[13px] font-medium text-on-surface-variant dark:text-on-surface-variant transition-colors duration-200">În Text</button>
+    <div id="mode-track" class="relative flex mb-3 bg-primary/10 rounded-lg p-0.5">
+      <div id="mode-slider" class="absolute top-0.5 left-0.5 h-[calc(100%-4px)] rounded-md bg-primary dark:bg-[#2a4a80] transition-all duration-300 ease-out" style="width: calc(33.333% - 2px);"></div>
+      <button id="mode-books" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-white transition-colors duration-200">Cărți</button>
+      <button id="mode-verse" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-on-surface-variant transition-colors duration-200">Verset</button>
+      <button id="mode-text" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-on-surface-variant transition-colors duration-200">În text</button>
     </div>
 
     <!-- Search Bar -->
     <div class="mb-5">
       <div class="relative">
-        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
+        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
         <input
           type="search"
           id="bible-search-input"
           placeholder="Numele cărții…"
           enterkeyhint="search"
-          class="w-full bg-slate-50 dark:bg-[#1A1A1E] border border-slate-200 dark:border-[#2A2A2E] rounded-xl py-2.5 pl-10 pr-10 text-base focus:ring-1 focus:ring-primary/20 focus:border-primary/30 focus:bg-white dark:focus:bg-[#16161A] transition-all placeholder:text-slate-400"
+          class="w-full bg-surface rounded-lg py-3 pl-11 pr-10 text-base outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-on-surface-variant"
           autocomplete="off"
         />
-        <button id="bible-search-clear" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary p-1 rounded-full hover:bg-primary/10 transition-colors">
+        <button id="bible-search-clear" aria-label="Șterge căutarea" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary p-1 rounded-full hover:bg-primary/10 transition-colors">
           <span class="material-symbols-outlined text-lg">close</span>
         </button>
       </div>
@@ -66,7 +132,7 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
 
     <!-- Text Search Action (shown in text mode) -->
     <div id="text-search-action" class="hidden mb-5">
-      <p id="text-search-hint" class="text-[11px] text-on-surface-variant text-center"></p>
+      <p id="text-search-hint" class="text-sm text-on-surface-variant text-center"></p>
     </div>
 
     <!-- Text Search Loading -->
@@ -76,15 +142,15 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
     </div>
 
     <!-- Text Search Results -->
-    <div id="text-results-count" class="hidden text-[11px] text-on-surface-variant mb-3"></div>
+    <div id="text-results-count" class="hidden text-sm text-on-surface-variant mb-3"></div>
     <div id="text-results" class="hidden space-y-3"></div>
 
     <!-- Verse Finder: Step-by-step flow -->
     <div id="verse-finder" class="hidden space-y-4">
       <!-- Step 1: Book selected -->
-      <div id="vf-book-bar" class="hidden flex items-center gap-2 bg-white dark:bg-[#16161A] border border-slate-100 dark:border-[#2A2A2E] rounded-xl p-3">
+      <div id="vf-book-bar" class="hidden flex items-center gap-2 bg-surface rounded-lg p-3">
         <span class="material-symbols-outlined text-primary text-lg">menu_book</span>
-        <span id="vf-book-name" class="text-sm font-bold text-primary dark:text-[#c4d0fd] flex-1"></span>
+        <span id="vf-book-name" class="text-sm font-bold text-primary flex-1"></span>
         <button id="vf-reset" class="text-on-surface-variant hover:text-primary text-xs transition-colors flex items-center gap-0.5">
           <span class="material-symbols-outlined text-sm">close</span> Altă carte
         </button>
@@ -92,17 +158,17 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
 
       <!-- Step 2: Chapter grid -->
       <div id="vf-chapters" class="hidden">
-        <p class="text-[11px] text-on-surface-variant mb-2">Alege capitolul:</p>
+        <p class="text-sm text-on-surface-variant mb-2">Alege capitolul:</p>
         <div id="vf-chapters-grid" class="grid grid-cols-6 gap-2"></div>
       </div>
 
       <!-- Step 3: Verse input -->
       <div id="vf-verse-input" class="hidden">
-        <div class="flex items-center gap-2 bg-white dark:bg-[#16161A] border border-slate-100 dark:border-[#2A2A2E] rounded-xl p-3">
-          <span id="vf-ref-label" class="text-sm font-bold text-primary dark:text-[#c4d0fd]"></span>
+        <div class="flex items-center gap-2 bg-surface rounded-lg p-3">
+          <span id="vf-ref-label" class="text-sm font-bold text-primary"></span>
           <span class="text-on-surface-variant">:</span>
-          <input id="vf-verse-num" type="number" min="1" placeholder="Verset" class="w-20 bg-slate-50 dark:bg-[#1A1A1E] border border-slate-200 dark:border-[#2A2A2E] rounded-lg py-1.5 px-2 text-sm text-center focus:ring-1 focus:ring-primary/20 focus:border-primary/30 transition-all" />
-          <button id="vf-search-btn" class="ml-auto py-1.5 px-4 bg-primary hover:bg-primary-dim text-white rounded-lg text-xs font-medium flex items-center gap-1 transition-colors">
+          <input id="vf-verse-num" type="number" min="1" placeholder="Verset" class="w-20 bg-bg rounded-lg py-2 px-2 text-sm text-center focus:ring-1 focus:ring-primary/20 focus:border-primary/30 transition-all" />
+          <button id="vf-search-btn" class="ml-auto py-1.5 px-4 banda rounded-lg text-sm font-medium flex items-center gap-1 transition-colors">
             <span class="material-symbols-outlined text-sm">search</span> Caută
           </button>
         </div>
@@ -113,58 +179,47 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
     </div>
 
     <!-- Testament Tabs -->
-    <div id="tabs-container" class="flex mb-5 bg-slate-100 dark:bg-[#1A1A1E] rounded-lg overflow-hidden border border-slate-200 dark:border-[#2A2A2E]">
-      <button id="tab-vt" class="flex-1 py-2 text-xs font-bold tracking-wider uppercase text-on-surface-variant dark:text-on-surface-variant transition-all">Vechiul Testament</button>
-      <button id="tab-nt" class="flex-1 py-2 text-xs font-bold tracking-wider uppercase bg-white dark:bg-[#16161A] text-primary dark:text-[#c4d0fd] shadow-sm transition-all">Noul Testament</button>
+    <div id="tabs-container" class="flex gap-6 mb-1">
+      <button id="tab-vt"></button>
+      <button id="tab-nt"></button>
     </div>
 
     <!-- One grid while searching: the two testament grids become display:contents -->
-    <div class="grid grid-cols-3 gap-2.5">
-      <!-- VT Books Grid -->
-      <div id="grid-vt" class="hidden col-span-3 grid grid-cols-3 gap-2.5">
-        {vtBooks.map(book => (
-          <button type="button"
-            class="book-card bg-white dark:bg-[#16161A] rounded-xl border border-slate-100 dark:border-[#2A2A2E] p-3 flex items-center justify-center min-h-[56px] hover:border-primary/40 hover:shadow-md active:bg-primary/5 transition-all cursor-pointer"
-            data-book-slug={book.slug} data-testament={book.testament} data-chapters={book.chapters} data-full-name={book.fullName}
-          >
-            <span class="text-xs font-medium text-on-surface dark:text-[#FAFAF9] text-center leading-tight">{book.name}</span>
-          </button>
-        ))}
-      </div>
-
-      <!-- NT Books Grid (default visible) -->
-      <div id="grid-nt" class="col-span-3 grid grid-cols-3 gap-2.5">
-        {ntBooks.map(book => (
-          <button type="button"
-            class="book-card bg-white dark:bg-[#16161A] rounded-xl border border-slate-100 dark:border-[#2A2A2E] p-3 flex items-center justify-center min-h-[56px] hover:border-primary/40 hover:shadow-md active:bg-primary/5 transition-all cursor-pointer"
-            data-book-slug={book.slug} data-testament={book.testament} data-chapters={book.chapters} data-full-name={book.fullName}
-          >
-            <span class="text-xs font-medium text-on-surface dark:text-[#FAFAF9] text-center leading-tight">{book.name}</span>
-          </button>
-        ))}
-      </div>
+    <div class="grid grid-cols-2 gap-x-6">
+      {cuprins.map(({ testament, parti }) => (
+        <div id={`grid-${testament.toLowerCase()}`} class:list={['col-span-2 grid grid-cols-2 gap-x-6', testament === 'VT' && 'hidden']}>
+          {parti.map((parte) => (
+            <>
+              <h3 class="parte">{parte.titlu}</h3>
+              {parte.carti.map((b) => (
+                <button type="button" class="book-card" data-book-slug={b.slug} data-testament={testament} data-chapters={b.chapters} data-full-name={b.name_ro}>
+                  <span class="titlu">{b.name_ro}</span>
+                  <span class="citit-din">{b.chapters}</span>
+                </button>
+              ))}
+            </>
+          ))}
+        </div>
+      ))}
     </div>
 
     <!-- No Results -->
-    <div id="no-results" class="hidden text-center py-8">
-      <span class="material-symbols-outlined text-primary/20 text-4xl mb-2">search_off</span>
-      <p class="text-sm text-slate-500">Niciun rezultat găsit</p>
+    <div id="no-results" class="hidden text-center py-10">
+      <p class="titlu text-xl">Niciun rezultat</p>
+      <p class="text-sm text-on-surface-variant mt-1">Încearcă un cuvânt mai scurt sau schimbă felul căutării.</p>
     </div>
 
-    <!-- Quote -->
-    <p id="bible-quote" class="mt-10 text-center text-primary/40 dark:text-[#c4d0fd]/30 text-sm italic leading-relaxed px-4">
-      "Căutând vei afla, bătând ți se va deschide, cerând vei primi – căci toată Scriptura este de Dumnezeu insuflată."
-    </p>
+    <p id="bible-quote" class="hidden"></p>
   </div>
 
   <!-- Chapter Popup (for Caută Cărți mode) -->
-  <div id="chapter-popup-overlay" class="fixed inset-0 bg-black/40 z-50 hidden"></div>
-  <div id="chapter-popup" class="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#16161A] rounded-t-2xl shadow-2xl translate-y-full transition-transform duration-300 ease-out flex flex-col" style="height: 65vh;">
-    <div class="flex justify-center pt-3 pb-1 flex-shrink-0"><div class="w-10 h-1 bg-slate-300 dark:bg-[#2A2A2E] rounded-full"></div></div>
+  <div id="chapter-popup-overlay" class="fixed inset-0 bg-[#0c182c]/60 z-50 hidden"></div>
+  <div id="chapter-popup" role="dialog" aria-labelledby="popup-book-name" inert class="fixed bottom-0 left-0 right-0 mx-auto max-w-2xl z-50 bg-surface rounded-t-2xl shadow-2xl translate-y-full transition-transform duration-300 ease-out flex flex-col" style="height: 65vh;">
+    <div class="flex justify-center pt-3 pb-1 flex-shrink-0"><div class="w-10 h-1 bg-on-surface/20 rounded-full"></div></div>
     <div class="flex items-center justify-between px-5 pb-3 flex-shrink-0">
-      <h3 id="popup-book-name" class="text-xl font-bold text-on-surface dark:text-[#FAFAF9]"></h3>
-      <button id="popup-close" class="w-9 h-9 flex items-center justify-center bg-slate-100 dark:bg-[#1A1A1E] rounded-full hover:bg-slate-200 dark:hover:bg-[#2A2A2E] transition-colors">
-        <span class="material-symbols-outlined text-lg text-slate-500 dark:text-on-surface-variant">close</span>
+      <h3 id="popup-book-name" class="titlu text-3xl text-primary"></h3>
+      <button id="popup-close" aria-label="Închide" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-primary/10 transition-colors">
+        <span class="material-symbols-outlined text-lg text-on-surface-variant">close</span>
       </button>
     </div>
     <div id="popup-chapters" class="grid grid-cols-6 gap-2 px-5 pb-8 overflow-y-auto flex-1 min-h-0 content-start"></div>
@@ -221,8 +276,11 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
       var modeSlider = document.getElementById('mode-slider');
       var modeBtns = document.querySelectorAll('.mode-btn');
       var modeList = ['books', 'verse', 'text'];
-      var activeTabCls = 'bg-white dark:bg-[#16161A] text-primary dark:text-[#c4d0fd] shadow-sm';
-      var inactiveTabCls = 'text-on-surface-variant dark:text-on-surface-variant';
+      var tabCls = 'titlu text-xl py-2 border-b-2 transition-colors ';
+      var activeTabCls = 'text-primary border-aur';
+      var inactiveTabCls = 'text-on-surface-variant border-transparent';
+      tabVT.textContent = 'Vechiul Testament';
+      tabNT.textContent = 'Noul Testament';
 
       // Book index
       var allBooks = [];
@@ -242,8 +300,8 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
         activeTab = tab;
         gridVT.classList.toggle('hidden', tab !== 'vt');
         gridNT.classList.toggle('hidden', tab !== 'nt');
-        tabVT.className = 'flex-1 py-2 text-xs font-bold tracking-wider uppercase transition-all ' + (tab === 'vt' ? activeTabCls : inactiveTabCls);
-        tabNT.className = 'flex-1 py-2 text-xs font-bold tracking-wider uppercase transition-all ' + (tab === 'nt' ? activeTabCls : inactiveTabCls);
+        tabVT.className = tabCls + (tab === 'vt' ? activeTabCls : inactiveTabCls);
+        tabNT.className = tabCls + (tab === 'nt' ? activeTabCls : inactiveTabCls);
       }
       tabVT.addEventListener('click', function() { switchTab('vt'); });
       tabNT.addEventListener('click', function() { switchTab('nt'); });
@@ -254,6 +312,7 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
         gridNT.classList.remove('hidden');
         gridVT.style.display = 'contents';
         gridNT.style.display = 'contents';
+        document.getElementById('cuprins').classList.add('se-cauta');
       }
 
       function hideAll() {
@@ -273,6 +332,7 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
 
       function showDefault() {
         hideAll();
+        document.getElementById('cuprins').classList.remove('se-cauta');
         tabsContainer.classList.remove('hidden');
         bibleQuote.classList.remove('hidden');
         switchTab(activeTab);
@@ -289,8 +349,8 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
         modeSlider.style.left = 'calc(' + (idx * 33.333) + '% + 2px)';
         // Update text colors
         modeBtns.forEach(function(btn, i) {
-          if (i === idx) { btn.classList.remove('text-on-surface-variant', 'dark:text-on-surface-variant'); btn.classList.add('text-white'); }
-          else { btn.classList.remove('text-white'); btn.classList.add('text-on-surface-variant', 'dark:text-on-surface-variant'); }
+          if (i === idx) { btn.classList.remove('text-on-surface-variant'); btn.classList.add('text-white'); }
+          else { btn.classList.remove('text-white'); btn.classList.add('text-on-surface-variant'); }
         });
         if (mode === 'books') searchInput.placeholder = 'Numele cărții…';
         else if (mode === 'verse') searchInput.placeholder = 'Carte, apoi capitol și verset…';
@@ -356,7 +416,7 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
         vfChapters.classList.remove('hidden');
         var html = '';
         for (var i = 1; i <= book.chapters; i++) {
-          html += '<button type="button" class="vf-ch-btn bg-slate-50 dark:bg-[#1A1A1E] rounded-lg border border-slate-200 dark:border-[#2A2A2E] h-10 flex items-center justify-center text-sm font-medium text-on-surface dark:text-[#FAFAF9] hover:bg-primary hover:text-white hover:border-primary transition-colors" data-ch="' + i + '">' + i + '</button>';
+          html += '<button type="button" class="vf-ch-btn capitol-nr" data-ch="' + i + '">' + i + '</button>';
         }
         vfChaptersGrid.innerHTML = html;
         vfVerseInput.classList.add('hidden');
@@ -376,9 +436,8 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
         // Highlight selected chapter
         vfChaptersGrid.querySelectorAll('.vf-ch-btn').forEach(function(btn) {
           if (parseInt(btn.dataset.ch, 10) === ch) {
-            btn.className = btn.className.replace('bg-slate-50', 'bg-primary').replace('text-on-surface', 'text-white');
-            btn.classList.add('ring-2', 'ring-primary/30');
-          }
+            btn.classList.add('ales');
+          } else btn.classList.remove('ales');
         });
         // Show verse input
         vfRefLabel.textContent = selectedBook.fullName + ' ' + ch;
@@ -432,19 +491,19 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
 
           if (verseText) {
             var href = '/biblia/' + testPath(selectedBook.testament) + '/' + selectedBook.slug + '/' + selectedChapter + '#v' + verseNum;
-            vfResult.innerHTML = '<a href="' + href + '" class="block bg-white dark:bg-[#16161A] border border-primary/20 dark:border-[#2A2A2E] rounded-xl p-4 hover:shadow-md transition-shadow">'
+            vfResult.innerHTML = '<a href="' + href + '" class="block bg-surface rounded-xl p-4 hover:shadow-md transition-shadow">'
               + '<div class="flex items-center gap-2 mb-2">'
               + '<span class="material-symbols-outlined text-primary text-sm">menu_book</span>'
-              + '<span class="text-xs font-bold text-primary dark:text-[#c4d0fd]">' + selectedBook.fullName + ' ' + selectedChapter + ':' + verseNum + '</span>'
+              + '<span class="text-xs font-bold text-primary ">' + selectedBook.fullName + ' ' + selectedChapter + ':' + verseNum + '</span>'
               + '</div>'
-              + '<p class="text-sm text-on-surface dark:text-[#FAFAF9] leading-relaxed italic">"' + verseText + '"</p>'
-              + '<p class="text-[10px] text-on-surface-variant mt-2 flex items-center gap-1"><span class="material-symbols-outlined text-xs">open_in_new</span> Deschide capitolul</p>'
+              + '<p class="text-lg text-on-surface leading-relaxed">"' + verseText + '"</p>'
+              + '<p class="text-sm text-on-surface-variant mt-2 flex items-center gap-1"><span class="material-symbols-outlined text-xs">open_in_new</span> Deschide capitolul</p>'
               + '</a>';
           } else {
-            vfResult.innerHTML = '<div class="text-center py-4"><p class="text-sm text-slate-500">Versetul ' + verseNum + ' nu a fost găsit în ' + selectedBook.fullName + ' ' + selectedChapter + '</p></div>';
+            vfResult.innerHTML = '<div class="text-center py-4"><p class="text-sm text-on-surface-variant">Versetul ' + verseNum + ' nu a fost găsit în ' + selectedBook.fullName + ' ' + selectedChapter + '</p></div>';
           }
         }).catch(function() {
-          vfResult.innerHTML = '<div class="text-center py-4"><p class="text-sm text-slate-500">Eroare la încărcare</p></div>';
+          vfResult.innerHTML = '<div class="text-center py-4"><p class="text-sm text-on-surface-variant">Eroare la încărcare</p></div>';
         });
       }
 
@@ -493,9 +552,9 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
           var html = '';
           results.forEach(function(v) {
             var href = '/biblia/' + testPathFromSlug(v.b) + '/' + v.b + '/' + v.c + '#v' + v.v;
-            html += '<a href="' + href + '" class="block bg-white dark:bg-[#16161A] border border-slate-100 dark:border-[#2A2A2E] rounded-lg p-3 hover:shadow-md transition-shadow">'
-              + '<div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined text-primary/40 text-sm">menu_book</span><span class="text-[11px] font-bold text-primary dark:text-[#c4d0fd]">' + v.n + ' ' + v.c + ':' + v.v + '</span></div>'
-              + '<p class="text-xs text-on-surface dark:text-[#FAFAF9] leading-relaxed">' + highlightText(v.t, query) + '</p></a>';
+            html += '<a href="' + href + '" class="block bg-surface rounded-lg p-3 hover:shadow-md transition-shadow">'
+              + '<div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined text-primary/40 text-sm">menu_book</span><span class="text-sm font-bold text-primary ">' + v.n + ' ' + v.c + ':' + v.v + '</span></div>'
+              + '<p class="text-base text-on-surface leading-relaxed">' + highlightText(v.t, query) + '</p></a>';
           });
           textResults.innerHTML = html;
           textResults.classList.remove('hidden');
@@ -550,15 +609,18 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
       function openPopup(slug, testament, chapters, fullName) {
         popupBookName.textContent = fullName;
         var p = testPath(testament);
+        var citite = window.__citite.toate();
         var html = '';
         for (var i = 1; i <= chapters; i++) {
-          html += '<a href="/biblia/' + p + '/' + slug + '/' + i + '" class="bg-slate-50 dark:bg-[#1A1A1E] rounded-lg border border-slate-200 dark:border-[#2A2A2E] h-12 flex items-center justify-center text-sm font-medium text-on-surface dark:text-[#FAFAF9] hover:bg-primary hover:text-white hover:border-primary transition-colors">' + i + '</a>';
+          html += '<a href="/biblia/' + p + '/' + slug + '/' + i + '" class="capitol-nr"' + (((slug + '/' + i) in citite) ? ' data-citit aria-label="Capitolul ' + i + ', citit"' : '') + '>' + i + '</a>';
         }
         popupChapters.innerHTML = html;
         overlay.classList.remove('hidden');
         void popup.offsetHeight;
         popup.classList.remove('translate-y-full');
         popup.classList.add('translate-y-0');
+        popup.inert = false;
+        popupClose.focus({ preventScroll: true });
         document.body.style.overflow = 'hidden';
         if (bottomNav) bottomNav.style.display = 'none';
       }
@@ -566,6 +628,7 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
       function closePopup() {
         popup.classList.remove('translate-y-0');
         popup.classList.add('translate-y-full');
+        popup.inert = true;
         overlay.classList.add('hidden');
         document.body.style.overflow = '';
         if (bottomNav) bottomNav.style.display = '';
@@ -574,6 +637,15 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
       popupClose.addEventListener('click', closePopup);
       overlay.addEventListener('click', closePopup);
       document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closePopup(); });
+
+      // Câte capitole ai citit din fiecare carte
+      var pe = {};
+      Object.keys(window.__citite.toate()).forEach(function(k) { var b = k.split('/')[0]; pe[b] = (pe[b] || 0) + 1; });
+      bookCards.forEach(function(c) {
+        var n = pe[c.dataset.bookSlug];
+        if (n) c.querySelector('.citit-din').innerHTML = '<span class="stea" aria-hidden="true"></span> ' + n + ' din ' + c.dataset.chapters;
+      });
+      switchTab(activeTab);
 
       // Header search scrolls to bible search
       var headerSearchBtn = document.getElementById('header-search-btn');
@@ -590,3 +662,190 @@ const ntBooks = BOOKS_METADATA.NT.map(book => ({
     })();
   </script>
 </Base>
+
+<style is:global>
+  .azi { background: radial-gradient(circle at 50% 12rem, #2f5fa8, var(--banda) 15rem); padding: 0.25rem 1rem 2.5rem; }
+  .dark .azi { background: radial-gradient(circle at 50% 12rem, #1f4685, transparent 15rem), linear-gradient(var(--banda), var(--banda-jos)); }
+  .azi-interior { max-width: 26rem; margin-inline: auto; }
+  .azi .bolta { max-width: 22rem; margin-inline: auto; }
+  .azi-text { text-align: center; padding-top: 1.1rem; }
+  #azi-praznic { color: var(--color-aur); font-size: 1.2rem; }
+  #azi-praznic:empty { display: none; }
+  #azi-verset { font-size: 1.7rem; line-height: 1.24; margin: 0.5rem 0 1.4rem; min-height: 4rem; }
+  #azi-verset.lung { font-size: 1.35rem; line-height: 1.32; }
+  .azi-buton {
+    display: inline-block;
+    padding: 0.8rem 2rem;
+    border-radius: 0.5rem;
+    background: var(--color-aur);
+    color: #2b1d04;
+    font-weight: 650;
+    font-size: 1.1rem;
+    transition: background 0.2s;
+  }
+  .azi-buton:hover { background: #f0cb6b; }
+  .azi-legaturi { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin-top: 0.7rem; }
+  .azi-legaturi a { padding: 0.5rem 0; text-decoration: underline; text-decoration-color: var(--color-aur); text-underline-offset: 5px; }
+  .azi-legaturi a[hidden] { display: none; }
+  .azi-stele { margin-top: 0.6rem; font-size: 0.9rem; color: #c3d2ea; }
+
+  @media (min-width: 56rem) {
+    .azi { background: radial-gradient(circle at 72% 50%, #2f5fa8, var(--banda) 24rem); padding-block: 2.5rem 3.25rem; }
+    .dark .azi { background: radial-gradient(circle at 72% 50%, #1f4685, transparent 24rem), linear-gradient(var(--banda), var(--banda-jos)); }
+    .azi-interior { max-width: 56rem; display: grid; grid-template-columns: 1fr 26rem; gap: 3.5rem; align-items: center; }
+    .azi .bolta { max-width: none; order: 2; }
+    .azi-text { text-align: left; padding: 0; }
+    .azi-legaturi { justify-content: flex-start; }
+    #azi-verset { font-size: 2.5rem; line-height: 1.15; }
+    #azi-verset.lung { font-size: 1.9rem; line-height: 1.25; }
+  }
+
+  .text-rubrica { color: var(--rubrica); font-weight: 600; }
+  .chip { display: grid; grid-template-columns: 7.5rem 1fr; gap: 1.25rem; align-items: center; max-width: 42rem; margin: 2.25rem auto 2.75rem; }
+  .chip[hidden] { display: none; }
+  .chip h2 { font-size: 1.75rem; margin: 0.1rem 0 0.2rem; }
+  .chip h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .chip-text { margin-top: 0.6rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #chip-altii:empty { display: none; }
+  #chip-altii { margin-top: 0.5rem; }
+  #chip-altii a { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+  @media (min-width: 40rem) { .chip { grid-template-columns: 11rem 1fr; gap: 2rem; } .chip h2 { font-size: 2.25rem; } }
+
+  .parte { grid-column: 1 / -1; margin: 1.75rem 0 0.35rem; color: var(--rubrica); font-weight: 600; font-size: 0.95rem; }
+  .se-cauta .parte { display: none; }
+  .book-card {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--linie);
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .book-card .titlu { font-size: 1.2rem; }
+  .book-card:hover .titlu { color: var(--color-primary); }
+  .citit-din { flex-shrink: 0; font-size: 0.8rem; color: var(--color-on-surface-variant); }
+  .citit-din .stea { color: var(--color-aur); font-size: 0.85rem; vertical-align: -0.1em; }
+
+  .capitol-nr {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 3rem;
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--color-primary) 9%, transparent);
+    font-size: 1.05rem;
+    transition: background 0.15s;
+  }
+  .capitol-nr:hover { background: color-mix(in srgb, var(--color-primary) 22%, transparent); }
+  .capitol-nr.ales { background: var(--banda); color: #f6f1e2; }
+  .capitol-nr[data-citit]::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 11px;
+    height: 11px;
+    background: var(--color-aur);
+    clip-path: var(--stea);
+  }
+</style>
+
+<script id="date-azi" type="application/json" is:inline set:html={JSON.stringify(date).replace(/</g, '\\u003c')} />
+
+<script>
+  import { praznicul, praznicUrmator, ziuaDinAn, ziUTC } from '../../lib/calendar';
+  import { CITIRI } from '../../lib/citire';
+  import { PRAZNUIRI } from '../../lib/chipuri';
+
+  const date = JSON.parse(document.getElementById('date-azi')!.textContent!);
+  const el = (id: string) => document.getElementById(id)!;
+  const w = window as any;
+
+  function arataZiua() {
+    const acum = new Date();
+    const zi = ziUTC(acum);
+    const n = ziuaDinAn(zi);
+
+    el('azi-saptamana').textContent = acum.toLocaleDateString('ro', { weekday: 'long' });
+    el('azi-zi').textContent = String(acum.getDate());
+    el('azi-luna').textContent = acum.toLocaleDateString('ro', { month: 'long' });
+
+    const praznic = praznicul(zi);
+    const urmator = praznicUrmator(zi);
+    const peste = urmator && (urmator.peste === 1 ? 'Mâine' : `Peste ${urmator.peste} zile`);
+    el('azi-praznic').textContent = praznic ? praznic.nume : urmator ? `${peste}: ${urmator.nume}` : '';
+
+    const citire = praznic ?? CITIRI[n % CITIRI.length];
+    const text: string = date.versete[`${citire.carte}/${citire.capitol}/${citire.verset}`];
+    const verset = el('azi-verset');
+    verset.textContent = text;
+    verset.classList.toggle('lung', text.length > 115);
+    const buton = el('azi-citeste') as HTMLAnchorElement;
+    buton.textContent = `${w.__citite.are(`${citire.carte}/${citire.capitol}`) ? 'Recitește' : 'Citește'} ${date.numeCarte[citire.carte]} ${citire.capitol}`;
+    buton.href = `/biblia/noul-testament/${citire.carte}/${citire.capitol}`;
+
+    const psalm = (n % 150) + 1;
+    const legaturaPsalm = el('azi-psalm') as HTMLAnchorElement;
+    legaturaPsalm.textContent = `Psalmul ${psalm}`;
+    legaturaPsalm.href = `/biblia/vechiul-testament/psalmi/${psalm}`;
+
+    const ultima = JSON.parse(localStorage.getItem('ultima-citire') || 'null');
+    const continua = el('azi-continua') as HTMLAnchorElement;
+    if (ultima && ultima.cale !== buton.getAttribute('href')) {
+      continua.textContent = `Continuă ${ultima.nume}`;
+      continua.href = ultima.cale;
+      continua.hidden = false;
+    }
+
+    const { aprinse, total } = w.__bolta(`${citire.carte}/${citire.capitol}`);
+    el('azi-stele').textContent =
+      aprinse === 0 ? 'Fiecare capitol citit aprinde o stea pe boltă.'
+      : aprinse === 1 ? `O stea aprinsă din ${total}.`
+      : `${aprinse}${aprinse % 100 === 0 || aprinse % 100 > 19 ? ' de' : ''} stele aprinse din ${total}.`;
+
+    // Chipul zilei
+    const praznuiti = (PRAZNUIRI[`${zi.getUTCMonth() + 1}-${zi.getUTCDate()}`] ?? []).map((s) => date.chipuri[s]);
+    const c = praznuiti[0] ?? date.chipuri[date.peRand[n % date.peRand.length]];
+    const cale = `/personalitati/${c.slug}`;
+    el('chip-fel').textContent = praznuiti.length ? 'Pomenire azi' : 'De cunoscut azi';
+    (el('chip-nume') as HTMLAnchorElement).href = cale;
+    el('chip-nume').textContent = c.nume;
+    el('chip-titlu').textContent = c.titlu;
+    el('chip-text').textContent = c.text;
+    const legNisa = el('chip-nisa') as HTMLAnchorElement;
+    legNisa.href = cale;
+    const nisa = legNisa.querySelector<HTMLElement>('.nisa')!;
+    nisa.dataset.culoare = c.culoare;
+    nisa.dataset.nimb = String(c.nimb);
+    const semn = nisa.querySelector('span')!;
+    semn.textContent = c.initiala;
+    semn.toggleAttribute('data-lung', c.initiala.length > 1);
+    if (c.imagine) nisa.insertAdjacentHTML('beforeend', `<img src="${c.imagine}" alt="">`);
+    const altii = el('chip-altii');
+    altii.textContent = praznuiti.length > 1 ? 'Tot azi: ' : '';
+    praznuiti.slice(1).forEach((p, i) => {
+      if (i) altii.append(', ');
+      const a = document.createElement('a');
+      a.href = `/personalitati/${p.slug}`;
+      a.textContent = p.nume;
+      altii.append(a);
+    });
+    el('chip').hidden = false;
+  }
+
+  arataZiua();
+  // Aprinderea stelei noi se arată o singură dată
+  sessionStorage.removeItem('stea-noua');
+
+  // Aplicația rămasă deschisă peste noapte trece singură la ziua nouă
+  const deschisa = new Date().toDateString();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && new Date().toDateString() !== deschisa) location.reload();
+  });
+  // Înapoi din capitol: pagina păstrată de browser își reface bolta
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+</script>

@@ -1,189 +1,38 @@
 ---
 import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
+import Banda from '../../components/Banda.astro';
+import FaraRezultate from '../../components/FaraRezultate.astro';
 
-const locuri = await getCollection('locuri');
-const sorted = locuri.sort((a, b) => {
-  return a.data.name.localeCompare(b.data.name, 'ro');
-});
-
-const BATCH_SIZE = 50;
-const initial = sorted.slice(0, BATCH_SIZE);
-const remaining = sorted.slice(BATCH_SIZE).map(l => ({
-  slug: l.id.replace('.md', ''),
-  name: l.data.name,
-  title: l.data.title,
-  image: l.data.image,
+const locuri = (await getCollection('locuri')).sort((a, b) => a.data.name.localeCompare(b.data.name, 'ro'));
+const litere = [...new Set(locuri.map((l) => l.data.name.charAt(0)))].map((litera) => ({
+  litera,
+  locuri: locuri.filter((l) => l.data.name.startsWith(litera)),
 }));
 ---
 
-<Base title="Locuri Biblice" headerTitle="Apologetica" backHref="/biblia" activeNav="home" activeTab="locuri">
-  <!-- Search Bar -->
-  <div class="mb-6 flex flex-col items-center">
-    <div class="relative w-full">
-      <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
-      <input
-        type="search"
-        enterkeyhint="search"
-        autocomplete="off"
-        id="search-input"
-        placeholder="Caută locuri..."
-        class="w-full bg-slate-50 dark:bg-[#1A1A1E] border border-slate-200 dark:border-[#2A2A2E] rounded-xl py-2 pl-10 pr-10 text-xs focus:ring-1 focus:ring-primary/20 focus:border-primary/30 focus:bg-white dark:focus:bg-[#16161A] transition-all placeholder:text-slate-400"
-      />
-      <button id="search-clear" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary p-1 rounded-full hover:bg-primary/10 transition-colors">
-        <span class="material-symbols-outlined text-lg">close</span>
-      </button>
-    </div>
+<Base title="Locuri" headerTitle="Apologetica" backHref="/biblia" activeTab="locuri" maxWidth="lat">
+  <Banda slot="banda" titlu="Locuri" rezumat="Cetățile, munții și apele pe unde a trecut istoria mântuirii." cauta="Caută un loc" />
+
+  <div class="pt-6 max-w-2xl mx-auto">
+    {litere.map((g) => (
+      <section class="grup grid grid-cols-[2.75rem_1fr] pt-3">
+        <h3 class="titlu text-4xl text-primary pt-2" aria-hidden="true">{g.litera}</h3>
+        <div>
+          {g.locuri.map((l) => (
+            <a href={`/locuri/${l.id.replace('.md', '')}`} class="rand item-card" data-cauta={`${l.data.name} ${l.data.title}`}>
+              <span class="titlu">{l.data.name}</span>
+              <span>{l.data.title}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
   </div>
-
-  <!-- Cards List -->
-  <div id="cards-grid" class="grid grid-cols-1 gap-3">
-    {initial.map((l) => {
-      const slug = l.id.replace('.md', '');
-      return (
-        <a
-          href={`/locuri/${slug}`}
-          class="item-card flex bg-white dark:bg-[#16161A] border border-slate-100 dark:border-[#2A2A2E] rounded-lg overflow-hidden hover:shadow-md transition-shadow duration-300"
-          data-name={l.data.name.toLowerCase()}
-          data-title={l.data.title.toLowerCase()}
-        >
-          <div class="w-[80px] h-[80px] shrink-0 flex items-center justify-center p-2">
-            <div class="w-full h-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-[#1A1A1E] relative">
-              <div class="absolute inset-0 flex items-center justify-center"><span class="material-symbols-outlined text-3xl text-slate-300 dark:text-[#2A2A2E]">location_on</span></div>
-              <img
-                src={l.data.image}
-                alt=""
-                class="w-full h-full object-cover relative z-10"
-                loading="lazy"
-                onerror="this.style.display='none';"
-              />
-            </div>
-          </div>
-          <div class="p-2.5 flex flex-col justify-center min-w-0">
-            <h2 class="text-sm font-bold text-primary dark:text-[#c4d0fd] truncate">{l.data.name}</h2>
-            <p class="text-on-surface-variant dark:text-on-surface-variant text-[11px] leading-tight line-clamp-2">{l.data.title}</p>
-          </div>
-        </a>
-      );
-    })}
-  </div>
-
-  <!-- Scroll sentinel + loading spinner -->
-  <div id="scroll-sentinel" class="h-1"></div>
-  <div id="loading-spinner" class="hidden flex justify-center py-6">
-    <span class="material-symbols-outlined text-primary/40 text-2xl animate-spin">progress_activity</span>
-  </div>
-
-  <!-- No Results -->
-  <div id="no-results" class="hidden text-center py-12">
-    <span class="material-symbols-outlined text-primary/20 text-5xl mb-3">search_off</span>
-    <p class="text-sm text-slate-500">Niciun loc găsit</p>
-  </div>
-
-  <script is:inline define:vars={{ remaining, BATCH_SIZE }}>
-    (function() {
-      var grid = document.getElementById('cards-grid');
-      var searchInput = document.getElementById('search-input');
-      var searchClearBtn = document.getElementById('search-clear');
-      var noResults = document.getElementById('no-results');
-      var sentinel = document.getElementById('scroll-sentinel');
-      var spinner = document.getElementById('loading-spinner');
-
-      var allCards = [];
-      grid.querySelectorAll('.item-card').forEach(function(card) {
-        allCards.push({ el: card, name: card.dataset.name, title: card.dataset.title });
-      });
-
-      var loadedIndex = 0;
-      var isSearching = false;
-
-      function createCard(p) {
-        var a = document.createElement('a');
-        a.href = '/locuri/' + p.slug;
-        a.className = 'item-card flex bg-white dark:bg-[#16161A] border border-slate-100 dark:border-[#2A2A2E] rounded-lg overflow-hidden hover:shadow-md transition-shadow duration-300';
-        a.dataset.name = p.name.toLowerCase();
-        a.dataset.title = p.title.toLowerCase();
-        a.innerHTML = '<div class="w-[80px] h-[80px] shrink-0 flex items-center justify-center p-2">'
-          + '<div class="w-full h-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-[#1A1A1E] relative">'
-          + '<div class="absolute inset-0 flex items-center justify-center"><span class="material-symbols-outlined text-3xl text-slate-300 dark:text-[#2A2A2E]">location_on</span></div>'
-          + '<img src="' + p.image + '" alt="" class="w-full h-full object-cover relative z-10" loading="lazy" onerror="this.style.display=\'none\';">'
-          + '</div></div>'
-          + '<div class="p-2.5 flex flex-col justify-center min-w-0">'
-          + '<h2 class="text-sm font-bold text-primary dark:text-[#c4d0fd] truncate">' + p.name + '</h2>'
-          + '<p class="text-on-surface-variant dark:text-on-surface-variant text-[11px] leading-tight line-clamp-2">' + p.title + '</p>'
-          + '</div>';
-        return a;
-      }
-
-      function loadNextBatch() {
-        if (loadedIndex >= remaining.length) return false;
-        var end = Math.min(loadedIndex + BATCH_SIZE, remaining.length);
-        var fragment = document.createDocumentFragment();
-        for (var i = loadedIndex; i < end; i++) {
-          var card = createCard(remaining[i]);
-          if (isSearching) card.style.display = 'none';
-          fragment.appendChild(card);
-          allCards.push({ el: card, name: remaining[i].name.toLowerCase(), title: remaining[i].title.toLowerCase() });
-        }
-        grid.appendChild(fragment);
-        loadedIndex = end;
-        return loadedIndex < remaining.length;
-      }
-
-      var observer = new IntersectionObserver(function(entries) {
-        if (!entries[0].isIntersecting || isSearching) return;
-        spinner?.classList.remove('hidden');
-        var hasMore = loadNextBatch();
-        spinner?.classList.add('hidden');
-        if (!hasMore) observer.disconnect();
-      }, { rootMargin: '300px' });
-
-      if (sentinel && remaining.length > 0) observer.observe(sentinel);
-
-      searchInput?.addEventListener('input', function() {
-        var query = searchInput.value.toLowerCase().trim();
-        isSearching = query !== '';
-        var visibleCount = 0;
-
-        if (searchInput.value.trim()) {
-          searchClearBtn?.classList.remove('hidden');
-        } else {
-          searchClearBtn?.classList.add('hidden');
-        }
-
-        if (isSearching && loadedIndex < remaining.length) {
-          while (loadedIndex < remaining.length) { loadNextBatch(); }
-          observer.disconnect();
-        }
-
-        for (var i = 0; i < allCards.length; i++) {
-          var c = allCards[i];
-          if (isSearching) {
-            if (c.name.includes(query) || c.title.includes(query)) {
-              c.el.style.display = 'flex';
-              visibleCount++;
-            } else {
-              c.el.style.display = 'none';
-            }
-          } else {
-            c.el.style.display = '';
-            visibleCount++;
-          }
-        }
-
-        if (visibleCount === 0 && isSearching) {
-          noResults?.classList.remove('hidden');
-        } else {
-          noResults?.classList.add('hidden');
-        }
-      });
-
-      searchClearBtn?.addEventListener('click', function() {
-        searchInput.value = '';
-        searchInput.dispatchEvent(new Event('input'));
-        searchClearBtn.classList.add('hidden');
-        searchInput?.focus();
-      });
-    })();
-  </script>
+  <FaraRezultate />
 </Base>
+
+<script>
+  import { pornesteFiltrul } from '../../lib/filtru';
+  pornesteFiltrul();
+</script>

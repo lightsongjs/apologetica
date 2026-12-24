@@ -1,0 +1,158 @@
+---
+/**
+ * Bolta: fiecare capitol al Bibliei e o stea; cele citite sunt de aur.
+ * Noul Testament în inelele dinăuntru, Vechiul Testament în jurul lui.
+ * În mijloc, data. Steaua citirii de azi pâlpâie; cea abia citită se aprinde.
+ */
+import { BOOKS_METADATA } from '../lib/bible-books';
+
+const carti = (t: 'NT' | 'VT') => BOOKS_METADATA[t].map((b) => `${b.slug}:${b.chapters}`).join(',');
+---
+
+<div class="bolta" data-nt={carti('NT')} data-vt={carti('VT')}>
+  <canvas aria-hidden="true"></canvas>
+  <span class="stea stea-azi" hidden></span>
+  <time class="medalion">
+    <span id="azi-saptamana"></span>
+    <strong id="azi-zi" class="titlu"></strong>
+    <span id="azi-luna"></span>
+  </time>
+</div>
+
+<style>
+  .bolta { position: relative; width: 100%; aspect-ratio: 1; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .medalion {
+    position: absolute;
+    inset: 34%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+    font-size: clamp(0.9rem, 4vw, 1.1rem);
+    color: #f6f1e2;
+  }
+  .medalion strong { font-size: clamp(3.4rem, 16vw, 4.6rem); line-height: 0.95; color: var(--color-aur); }
+  .stea-azi {
+    position: absolute;
+    width: 17px;
+    height: 17px;
+    margin: -8.5px 0 0 -8.5px;
+    background: var(--color-aur);
+    animation: palpaie 2.6s ease-in-out infinite;
+  }
+  .stea-azi[hidden] { display: none; }
+  .stea-azi.noua { animation: rasare 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
+  @keyframes palpaie {
+    50% { transform: scale(0.7); opacity: 0.8; }
+  }
+  @keyframes rasare {
+    0% { transform: scale(0); }
+    40% { transform: scale(4.5) rotate(45deg); }
+    100% { transform: scale(0.8) rotate(90deg); }
+  }
+</style>
+
+<script>
+  const AUR = '#e3b84e';
+
+  function steaPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+    ctx.moveTo(x, y - r);
+    for (let i = 1; i < 16; i++) {
+      const raza = i % 2 ? r * 0.42 : r;
+      const u = (i * Math.PI) / 8;
+      ctx.lineTo(x + raza * Math.sin(u), y - raza * Math.cos(u));
+    }
+    ctx.closePath();
+  }
+
+  const chei = (lista: string) =>
+    lista.split(',').flatMap((c) => {
+      const [slug, n] = c.split(':');
+      return Array.from({ length: Number(n) }, (_, i) => `${slug}/${i + 1}`);
+    });
+
+  /** Așază n stele pe inele, de la raza r în afară; întoarce pozițiile și raza ultimului inel. */
+  function inele(n: number, r: number, pas: number) {
+    const puncte: [number, number][] = [];
+    let k = 0;
+    while (puncte.length < n) {
+      const pe = Math.min(Math.floor((2 * Math.PI * r) / pas), n - puncte.length);
+      for (let i = 0; i < pe; i++) {
+        const u = ((i + (k % 2) / 2) / pe) * 2 * Math.PI;
+        puncte.push([r * Math.sin(u), -r * Math.cos(u)]);
+      }
+      r += pas;
+      k++;
+    }
+    return { puncte, r: r - pas };
+  }
+
+  export function deseneazaBolta(cheieAzi: string) {
+    const el = document.querySelector<HTMLElement>('.bolta')!;
+    const canvas = el.querySelector('canvas')!;
+    const marcaj = el.querySelector<HTMLElement>('.stea-azi')!;
+    const nt = chei(el.dataset.nt!);
+    const vt = chei(el.dataset.vt!);
+    const citite = (window as any).__citite.toate();
+
+    const latura = el.clientWidth;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = canvas.height = latura * dpr;
+    const ctx = canvas.getContext('2d')!;
+    ctx.scale(dpr, dpr);
+    ctx.translate(latura / 2, latura / 2);
+
+    const R = latura / 2 - 3;
+    const r0 = R * 0.4;
+    // Cel mai mare pas la care toate stelele încap între medalion și marginea bolții
+    let mic = 2, mare = 30;
+    for (let i = 0; i < 30; i++) {
+      const pas = (mic + mare) / 2;
+      const a = inele(nt.length, r0 + pas, pas);
+      const b = inele(vt.length, a.r + pas * 1.8, pas);
+      if (b.r + pas <= R) mic = pas; else mare = pas;
+    }
+    const pas = mic;
+    const a = inele(nt.length, r0 + pas, pas);
+    const b = inele(vt.length, a.r + pas * 1.8, pas);
+    const stele = nt.map((c, i) => [c, a.puncte[i]] as const).concat(vt.map((c, i) => [c, b.puncte[i]] as const));
+
+    // Cercurile de aur: medalionul, hotarul dintre Testamente, marginea
+    ctx.strokeStyle = AUR;
+    for (const [r, w, alfa] of [[r0, 2, 1], [r0 - 5, 0.75, 1], [a.r + pas * 0.9, 0.75, 0.6], [R, 2, 1], [R - 4.5, 0.75, 1]]) {
+      ctx.globalAlpha = alfa;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#c9dbf7';
+    stele.forEach(([cheie, [x, y]], i) => {
+      if (cheie in citite) return;
+      ctx.globalAlpha = 0.4 + ((i * 7919) % 10) * 0.045;
+      ctx.beginPath();
+      steaPath(ctx, x, y, pas * 0.31);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = AUR;
+    ctx.beginPath();
+    for (const [cheie, [x, y]] of stele) if (cheie in citite) steaPath(ctx, x, y, pas * 0.56);
+    ctx.fill();
+
+    const noua = sessionStorage.getItem('stea-noua');
+    const tinta = stele.find(([c]) => c === (noua ?? cheieAzi));
+    marcaj.hidden = !tinta || (!noua && cheieAzi in citite);
+    if (tinta && !marcaj.hidden) {
+      marcaj.classList.toggle('noua', !!noua);
+      marcaj.style.left = `${latura / 2 + tinta[1][0]}px`;
+      marcaj.style.top = `${latura / 2 + tinta[1][1]}px`;
+    }
+    return { aprinse: Object.keys(citite).length, total: stele.length };
+  }
+
+  (window as any).__bolta = deseneazaBolta;
+</script>

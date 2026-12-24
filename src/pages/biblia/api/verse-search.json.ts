@@ -1,5 +1,6 @@
 import { getCollection } from 'astro:content';
 import { BOOKS_METADATA } from '../../../lib/bible-books';
+import { virgula } from '../../../lib/bible-format';
 
 // Build a compact verse search index: [{b,c,v,t}]
 // b = book slug, c = chapter, v = verse number, t = verse text (plain)
@@ -34,7 +35,7 @@ export async function GET() {
       if (match) {
         const verseNum = parseInt(match[1], 10);
         // Strip any remaining markdown/wiki-links
-        const text = match[2]
+        const text = virgula(match[2])
           .replace(/\[\[.*?\|(.*?)\]\]/g, '$1')
           .replace(/\[\[(.*?)\]\]/g, '$1')
           .replace(/[*_`]/g, '')

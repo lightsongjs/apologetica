@@ -3,6 +3,7 @@ import Base from '../../../../layouts/Base.astro';
 import { getCollection } from 'astro:content';
 import { BOOKS_METADATA } from '../../../../lib/bible-books';
 import { formatVerses } from '../../../../lib/bible-format';
+import { capitolHtml, numeCapitol } from '../../../../lib/capitol-html';
 
 export async function getStaticPaths() {
   const allPericopes = await getCollection('biblia');
@@ -43,77 +44,142 @@ export async function getStaticPaths() {
 
 const { book: bookSlug } = Astro.params;
 const { testamentSlug, bookMeta, chapterNum, chapterPericopes } = Astro.props;
+
+const capitol = capitolHtml({
+  bookSlug: bookMeta.slug,
+  chapterNum,
+  pericopes: chapterPericopes.map((p) => ({
+    title: p.data.pericope_title_ro,
+    versesStart: p.data.verses_start,
+    versesEnd: p.data.verses_end,
+    rangeLabel: p.data.range_label ?? null,
+    versesHtml: formatVerses(p.body ?? ''),
+  })),
+});
 ---
 
 <Base
   title={`${bookMeta.name_ro} ${chapterNum}`}
-  headerTitle={bookMeta.name_ro}
+  headerTitle={`${bookMeta.name_ro} ${chapterNum}`}
   backHref="/biblia"
   hideBottomNav={true}
   maxWidth="xl"
+  activeTab="biblia"
 >
-  <div id="chapters-content" class="pt-2 pb-28">
+  <div
+    id="chapters-content"
+    class="pt-6 pb-28"
+    data-testament={testamentSlug}
+    data-carte={bookSlug}
+    data-nume={bookMeta.name_ro}
+    data-capitol={chapterNum}
+    data-total={bookMeta.chapters}
+  >
+    {chapterNum > 1 && (
+      <a href={`/biblia/${testamentSlug}/${bookSlug}/${chapterNum - 1}`} class="inline-flex items-center gap-1 py-2 text-sm text-on-surface-variant hover:text-primary">
+        <span class="material-symbols-outlined text-lg">arrow_back</span>
+        {numeCapitol(bookMeta.slug, chapterNum - 1)}
+      </a>
+    )}
 
-    <!-- Chapter separator -->
-    <div class="flex flex-col items-center gap-2 py-6" data-chapter-marker={chapterNum}>
-      <div class="w-15 h-0.5 bg-primary/20 rounded-full"></div>
-      <h2 class="font-serif text-xl font-bold text-primary">Capitolul {chapterNum}</h2>
-      <div class="w-15 h-0.5 bg-primary/20 rounded-full"></div>
-    </div>
-
-    <!-- Pericopes -->
-    <div class="space-y-4">
-      {chapterPericopes.map((pericope, i) => (
-        <section
-          class={`rounded-xl p-5 ${i % 2 === 0 ? 'bg-white border border-gray-200/50' : 'bg-primary/5 border border-primary/10'}`}
-          data-chapter={chapterNum}
-        >
-          <h3 class="text-xl font-bold mb-1 text-primary" style="font-family: 'Literata', serif;">
-            {pericope.data.pericope_title_ro}
-          </h3>
-          <div class="text-xs text-slate-600 mb-4">
-            Versetele {pericope.data.range_label ?? `${pericope.data.verses_start}\u2013${pericope.data.verses_end}`}
-          </div>
-          <div class="prose prose-slate prose-base max-w-none prose-p:leading-relaxed prose-p:text-slate-800 prose-strong:text-slate-900">
-            <div set:html={formatVerses(pericope.body)} style="font-family: 'Literata', serif; line-height: 1.8;" />
-          </div>
-        </section>
-      ))}
-    </div>
+    <Fragment set:html={capitol} />
 
     <!-- Sentinel for infinite scroll -->
     <div id="load-sentinel" class="h-1"></div>
   </div>
 
-  <!-- Custom bottom bar -->
-  <div class="fixed bottom-0 left-0 right-0 bg-[#FAFAFA] dark:bg-[#0B0B0E] px-2 pt-3" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom));">
-    <div class="flex bg-white dark:bg-[#16161A] rounded-xl border border-gray-200 dark:border-[#2A2A2E] shadow-sm h-[54px] p-1 max-w-xl mx-auto">
-      <a href="/biblia" class="flex-1 flex items-center justify-center gap-1.5 rounded-lg text-gray-400">
-        <span class="material-symbols-outlined text-lg">toc</span>
-        <span class="text-[11px] font-semibold">Cuprins</span>
+  <!-- Bara de jos: se retrage, împreună cu antetul, cât timp citești -->
+  <nav id="bara-citire" class="fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md transition-transform duration-300" style="padding-bottom: env(safe-area-inset-bottom);">
+    <div class="flex max-w-xl mx-auto h-14 text-sm font-medium text-on-surface-variant">
+      <a href="/biblia#cuprins" class="flex-1 flex items-center justify-center gap-2 hover:text-primary">
+        <span class="material-symbols-outlined text-xl">toc</span> Cuprins
       </a>
       {bookMeta.tema_slug && (
-        <a href={`/teme/${bookMeta.tema_slug}`} class="flex-1 flex items-center justify-center gap-1.5 rounded-lg text-gray-400">
-          <span class="material-symbols-outlined text-lg">info</span>
-          <span class="text-[11px] font-semibold">Află mai multe</span>
+        <a href={`/teme/${bookMeta.tema_slug}`} class="flex-1 flex items-center justify-center gap-2 hover:text-primary">
+          <span class="material-symbols-outlined text-xl">info</span> Despre carte
         </a>
       )}
     </div>
-  </div>
+  </nav>
 </Base>
 
-<style>
-  /* Verse styling */
-  sup {
-    vertical-align: super;
-    font-size: 0.75em;
+<style is:global>
+  :root { --litera: 1.1875rem; }
+  :root[data-litera="0"] { --litera: 1.0625rem; }
+  :root[data-litera="2"] { --litera: 1.375rem; }
+  :root[data-litera="3"] { --litera: 1.625rem; }
+
+  .citire-jos #antet { transform: translateY(-100%); }
+  .citire-jos #bara-citire { transform: translateY(100%); }
+
+  .capitol > h2 {
+    font-size: clamp(2.6rem, 12vw, 3.6rem);
+    color: var(--color-primary);
+    margin: 0.5rem 0 1.75rem;
+  }
+  .capitol + .capitol { margin-top: 5rem; }
+
+  .pericopa + .pericopa { margin-top: 2.5rem; }
+  .pericopa h3 {
+    font-family: var(--font-titlu);
+    font-size: 1.35rem;
+    line-height: 1.25;
+    color: var(--rubrica);
+    margin-bottom: 0.6rem;
+    text-wrap: balance;
+  }
+  .pericopa h3 span { font-family: var(--font-serif); font-size: 0.8rem; color: var(--color-on-surface-variant); white-space: nowrap; }
+
+  .capitol > h2 + .pericopa h3 { margin-bottom: 1.4rem; }
+
+  .versete { font-size: var(--litera); line-height: 1.72; hyphens: auto; }
+  .versete sup {
+    font-size: 0.62em;
+    font-weight: 650;
     line-height: 0;
+    vertical-align: 0.5em;
+    color: var(--rubrica);
+    margin-right: 0.1em;
+  }
+  .poezie .verse { display: block; padding-left: 1.6em; text-indent: -1.6em; margin-bottom: 0.45em; hyphens: none; }
+
+  /* Începutul de capitol: inițială mare, ca în manuscrise; versetul 1 nu mai are nevoie de număr */
+  .capitol > h2 + .pericopa .verse[data-v="1"] sup { display: none; }
+  .capitol:not(.poezie) > h2 + .pericopa .versete::first-letter {
+    font-family: var(--font-titlu);
+    font-size: 3.5em;
+    line-height: 0.86;
+    float: left;
+    color: var(--rubrica);
+    padding: 0.08em 0.09em 0 0;
+  }
+
+  /* „Am citit”: steaua goală se umple cu aur */
+  .am-citit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 3rem auto 0;
+    padding: 0.75rem 1.5rem;
+    color: var(--color-on-surface-variant);
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  .am-citit .stea { font-size: 3rem; background: var(--linie); transition: background 0.4s; }
+  .am-citit:hover .stea { background: color-mix(in srgb, var(--color-aur) 50%, var(--linie)); }
+  .am-citit[aria-pressed="true"] .stea { background: var(--color-aur); }
+  .am-citit.aprinsa .stea { animation: aprinde 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes aprinde {
+    0% { transform: scale(0.6) rotate(-45deg); }
+    45% { transform: scale(1.45) rotate(8deg); }
+    100% { transform: none; }
   }
 
   /* Verse reached from search (#v5): tinted, with a short pulse on arrival */
-  :global(.verse-target) {
-    --verse-bg: rgb(26 35 126 / 0.12);
-    --verse-flash: rgb(26 35 126 / 0.3);
+  .verse-target {
+    --verse-bg: rgb(227 184 78 / 0.3);
+    --verse-flash: rgb(227 184 78 / 0.65);
     background-color: var(--verse-bg);
     border-radius: 0.25rem;
     box-decoration-break: clone;
@@ -121,46 +187,78 @@ const { testamentSlug, bookMeta, chapterNum, chapterPericopes } = Astro.props;
     padding: 0.1em 0.2em;
     animation: verse-pulse 1.6s ease-out 2;
   }
-  :global(.dark .verse-target) {
-    --verse-bg: rgb(196 208 253 / 0.16);
-    --verse-flash: rgb(196 208 253 / 0.35);
-  }
+  .dark .verse-target { --verse-bg: rgb(227 184 78 / 0.18); --verse-flash: rgb(227 184 78 / 0.4); }
   @keyframes verse-pulse {
     0%, 100% { background-color: var(--verse-bg); }
     40% { background-color: var(--verse-flash); }
   }
 </style>
 
-<script define:vars={{ initialChapter: chapterNum, totalChapters: bookMeta.chapters, bookSlug, testament: testamentSlug }}>
+<script>
+  import { capitolHtml } from '../../../../lib/capitol-html';
+
+  const continut = document.getElementById('chapters-content')!;
+  const sentinel = document.getElementById('load-sentinel')!;
+  const { testament, carte, nume } = continut.dataset as Record<string, string>;
+  const maxChapter = Number(continut.dataset.total);
+  const initialChapter = Number(continut.dataset.capitol);
+  const citite = (window as any).__citite;
+  const titluAntet = document.querySelector('#header-normal h1');
+
   let currentChapter = initialChapter;
   let visibleChapter = initialChapter;
-  const maxChapter = totalChapters;
   let loadingNext = false;
-  const contentContainer = document.getElementById('chapters-content');
-  const sentinel = document.getElementById('load-sentinel');
 
-  // Update URL and localStorage as user scrolls past chapter markers
+  // Update URL, header and localStorage as user scrolls past chapter markers
   const chapterObserver = new IntersectionObserver((entries) => {
-    // Find the topmost visible chapter marker
-    let topChapter = null;
+    let topChapter: number | null = null;
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
-        const ch = parseInt(entry.target.getAttribute('data-chapter-marker'), 10);
+        const ch = Number(entry.target.getAttribute('data-chapter-marker'));
         if (!topChapter || ch < topChapter) topChapter = ch;
       }
     });
     if (topChapter && topChapter !== visibleChapter) {
       visibleChapter = topChapter;
-      const newPath = '/biblia/' + testament + '/' + bookSlug + '/' + topChapter;
+      const newPath = `/biblia/${testament}/${carte}/${topChapter}`;
       history.replaceState(null, '', newPath);
       localStorage.setItem('pwa-last-path', newPath);
+      if (titluAntet) titluAntet.textContent = `${nume} ${topChapter}`;
     }
   }, { rootMargin: '-20% 0px -60% 0px' });
+
+  // Prima pagină propune de aici „Continuă”
+  localStorage.setItem('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${initialChapter}`, nume: `${nume} ${initialChapter}` }));
+
+  function pregateste(capitol: Element) {
+    chapterObserver.observe(capitol.querySelector('[data-chapter-marker]')!);
+    const buton = capitol.querySelector<HTMLElement>('.am-citit')!;
+    arata(buton, citite.are(buton.dataset.cheie));
+  }
+
+  function arata(buton: HTMLElement, citit: boolean) {
+    buton.setAttribute('aria-pressed', String(citit));
+    buton.querySelector('.am-citit-text')!.textContent = citit ? 'Citit. Steaua s-a aprins pe boltă.' : 'Am citit';
+  }
+
+  continut.addEventListener('click', (e) => {
+    const buton = (e.target as Element).closest<HTMLElement>('.am-citit');
+    if (!buton) return;
+    const citit = buton.getAttribute('aria-pressed') !== 'true';
+    citite.pune(buton.dataset.cheie, citit);
+    arata(buton, citit);
+    buton.classList.toggle('aprinsa', citit);
+    // Bolta de pe prima pagină arată o dată aprinderea stelei noi
+    if (citit) sessionStorage.setItem('stea-noua', buton.dataset.cheie!);
+    else sessionStorage.removeItem('stea-noua');
+  });
+
+  continut.querySelectorAll('.capitol').forEach(pregateste);
 
   // Jump to the verse asked for by search results (#v5) and mark it
   const verseMatch = location.hash.match(/^#v(\d+)$/);
   if (verseMatch) {
-    const target = contentContainer.querySelector('[data-chapter="' + initialChapter + '"] [data-v="' + verseMatch[1] + '"]');
+    const target = continut.querySelector(`[data-chapter="${initialChapter}"] [data-v="${verseMatch[1]}"]`);
     if (target) {
       target.classList.add('verse-target');
       const jump = () => target.scrollIntoView({ block: 'center' });
@@ -170,93 +268,40 @@ const { testamentSlug, bookMeta, chapterNum, chapterPericopes } = Astro.props;
     }
   }
 
-  // Observe the initial chapter marker
-  document.querySelectorAll('[data-chapter-marker]').forEach((el) => {
-    chapterObserver.observe(el);
-  });
-
-  // Save scroll position periodically for precise restore
-  let scrollTimer = null;
-  window.addEventListener('scroll', function() {
+  // Antetul și bara de jos se retrag la citit și revin când derulezi înapoi
+  let ultimulY = window.scrollY;
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (Math.abs(y - ultimulY) > 8) {
+      document.documentElement.classList.toggle('citire-jos', y > ultimulY && y > 120);
+      ultimulY = y;
+    }
+    // Save scroll position periodically for precise restore
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(function() {
+    scrollTimer = setTimeout(() => {
       localStorage.setItem('pwa-scroll-y', String(window.scrollY));
       localStorage.setItem('pwa-scroll-path', location.pathname);
     }, 300);
   }, { passive: true });
-
-  // Track total pericope count for alternating backgrounds across chapters
-  let globalPericopeIndex = document.querySelectorAll('[data-chapter]').length;
+  document.addEventListener('focusin', () => document.documentElement.classList.remove('citire-jos'));
 
   const loadObserver = new IntersectionObserver((entries) => {
-    if (entries[0].isIntersecting && !loadingNext && currentChapter < maxChapter) {
-      loadNextChapter();
-    }
+    if (entries[0].isIntersecting && !loadingNext && currentChapter < maxChapter) loadNextChapter();
   }, { rootMargin: '400px' });
-
-  if (sentinel) {
-    loadObserver.observe(sentinel);
-  }
+  loadObserver.observe(sentinel);
 
   async function loadNextChapter() {
     loadingNext = true;
     const nextChap = currentChapter + 1;
-
     try {
-      const res = await fetch(`/biblia/api/${testament}/${bookSlug}/${nextChap}.json`);
-      const data = await res.json();
-
-      // Build chapter separator
-      const separatorHtml =
-        '<div class="flex flex-col items-center gap-2 py-6" data-chapter-marker="' + data.chapterNum + '">' +
-          '<div class="w-15 h-0.5 bg-primary/20 rounded-full"></div>' +
-          '<h2 class="font-serif text-xl font-bold text-primary">Capitolul ' + data.chapterNum + '</h2>' +
-          '<div class="w-15 h-0.5 bg-primary/20 rounded-full"></div>' +
-        '</div>';
-
-      // Build pericopes with alternating backgrounds
-      let pericopesHtml = '<div class="space-y-4">';
-      for (let i = 0; i < data.pericopes.length; i++) {
-        const p = data.pericopes[i];
-        const idx = globalPericopeIndex + i;
-        const isEven = idx % 2 === 0;
-        const bgClass = isEven
-          ? 'bg-white border border-gray-200/50'
-          : 'bg-primary/5 border border-primary/10';
-
-        pericopesHtml +=
-          '<section class="rounded-xl p-5 ' + bgClass + '" data-chapter="' + data.chapterNum + '">' +
-            '<h3 class="text-xl font-bold mb-1 text-primary" style="font-family: \'Literata\', serif;">' +
-              p.title +
-            '</h3>' +
-            '<div class="text-xs text-slate-600 mb-4">' +
-              'Versetele ' + (p.rangeLabel || (p.versesStart + '\u2013' + p.versesEnd)) +
-            '</div>' +
-            '<div class="prose prose-slate prose-base max-w-none prose-p:leading-relaxed prose-p:text-slate-800 prose-strong:text-slate-900">' +
-              '<div style="font-family: \'Literata\', serif; line-height: 1.8;">' + p.versesHtml + '</div>' +
-            '</div>' +
-          '</section>';
-      }
-      pericopesHtml += '</div>';
-
-      // Insert before sentinel
-      const fragment = document.createElement('div');
-      fragment.innerHTML = separatorHtml + pericopesHtml;
-
-      while (fragment.firstChild) {
-        sentinel.parentNode.insertBefore(fragment.firstChild, sentinel);
-      }
-
-      globalPericopeIndex += data.pericopes.length;
+      const res = await fetch(`/biblia/api/${testament}/${carte}/${nextChap}.json`);
+      sentinel.insertAdjacentHTML('beforebegin', capitolHtml(await res.json()));
+      pregateste(sentinel.previousElementSibling!);
       currentChapter = nextChap;
-
-      // Observe the new chapter marker for URL updates
-      const newMarker = contentContainer.querySelector('[data-chapter-marker="' + nextChap + '"]');
-      if (newMarker) chapterObserver.observe(newMarker);
     } catch (e) {
       console.error('Failed to load chapter', nextChap, e);
     }
-
     loadingNext = false;
   }
 </script>

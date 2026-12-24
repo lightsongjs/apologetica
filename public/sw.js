@@ -1,5 +1,5 @@
 // Apologetica Service Worker — Full offline support
-const CACHE_NAME = 'apologetica-v4';
+const CACHE_NAME = 'apologetica-v5';
 
 // Pages wait this long for the network before falling back to the cached copy
 const NETWORK_TIMEOUT_MS = 1000;
