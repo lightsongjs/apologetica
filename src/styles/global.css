@@ -64,6 +64,7 @@ html.dark[data-ton="persoane"] { --color-primary: #e2bf6c; --color-primary-dim: 
 html.dark[data-ton="locuri"] { --color-primary: #8dcad2; --color-primary-dim: #6bafb8; --banda: #14434a; }
 
 body {
+  overflow-x: clip;
   font-family: var(--font-serif);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;

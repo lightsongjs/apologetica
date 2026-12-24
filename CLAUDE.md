@@ -229,7 +229,9 @@ Gold (`--color-aur`) is for stars, haloes, fillets and the main button. `--rubri
 | Text sections | `Intrari`, `Cronologie`, `Citate`, `Subteme` components — no boxes, no cards |
 | Chapter HTML | `lib/capitol-html.ts`, shared by the build and the infinite scroll |
 
-### Home page (`/biblia`) = today
+### Home page (`/biblia`): search first, then today
+
+Order: search (the reason people open it), one compact row for today, the books, the saint of the day, the vault. Search and the first books must fit on a phone screen without scrolling (tested in `tests/bolta.spec.ts`). `lib/referinta.ts` turns „ps 50” or „ioan 3 16” into a direct link in every search mode.
 
 - **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; stored in `localStorage.citite` as `{"ioan/1": "2026-12-24"}` (this device only).
 - **Citirea zilei**: on great feasts, their Gospel (`lib/calendar.ts`, includes the Pascha computation); otherwise the four Gospels in order, one chapter a day from January 1 (`lib/citire.ts`). It is *not* the full lectionary, so never label it as such.

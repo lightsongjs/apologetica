@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { pasti, praznicul } from '../src/lib/calendar';
 import { CITIRI } from '../src/lib/citire';
 import { existsSync } from 'node:fs';
+import { BOOKS_METADATA } from '../src/lib/bible-books';
+import { salturi } from '../src/lib/referinta';
 import { PRAZNUIRI } from '../src/lib/chipuri';
 
 const zi = (an: number, luna: number, z: number) => new Date(Date.UTC(an, luna - 1, z));
@@ -33,7 +35,8 @@ test('ziua de azi duce la capitol, iar „Am citit” aprinde steaua', async ({ 
   await page.goto('/biblia');
   await expect(page.locator('#azi-zi')).toHaveText('27');
   await expect(page.locator('#chip-nume')).toContainText('Ștefan');
-  await expect(page.locator('#azi-stele')).toHaveText('Fiecare capitol citit aprinde o stea pe boltă.');
+  await page.locator('.bolta').scrollIntoViewIfNeeded();
+  await expect(page.locator('#azi-stele')).toHaveText('Fiecare capitol citit aprinde o stea.');
 
   await page.locator('#azi-citeste').click();
   const buton = page.locator('.am-citit').first();
@@ -41,6 +44,37 @@ test('ziua de azi duce la capitol, iar „Am citit” aprinde steaua', async ({ 
   await expect(buton).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('/biblia');
+  await page.locator('.bolta').scrollIntoViewIfNeeded();
   await expect(page.locator('#azi-stele')).toHaveText('O stea aprinsă din 1346.');
   await expect(page.locator('#azi-citeste')).toContainText('Recitește');
+});
+
+test('trimiterile scrise pe scurt', () => {
+  const carti = (['VT', 'NT'] as const).flatMap((t) =>
+    BOOKS_METADATA[t].map((b) => ({ slug: b.slug, testament: t, chapters: b.chapters, fullName: b.name_ro })));
+  const prima = (s: string) => salturi(s, carti)[0]?.href.replace(/^\/biblia\/[^/]+\//, '');
+  expect(prima('ps 50')).toBe('psalmi/50');
+  expect(prima('Psalmul 118')).toBe('psalmi/118');
+  expect(prima('psalm50')).toBe('psalmi/50');
+  expect(prima('ioan 3 16')).toBe('ioan/3#v16');
+  expect(prima('Ioan 3:16-18')).toBe('ioan/3#v16');
+  expect(prima('1 cor 13')).toBe('1-corinteni/13');
+  expect(prima('I Corinteni 13,4')).toBe('1-corinteni/13#v4');
+  expect(prima('1ioan 4')).toBe('1-ioan/4');
+  expect(prima('fapte 2')).toBe('faptele-apostolilor/2');
+  expect(prima('ieș. 3')).toBe('iesirea/3');
+  expect(prima('ioan 99')).toBeUndefined();
+  expect(prima('lumina')).toBeUndefined();
+});
+
+test('pe telefon, căutarea și primele cărți se văd fără derulare, iar „ps 50” + Enter deschide psalmul', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/biblia');
+  await expect(page.locator('#bible-search-input')).toBeInViewport();
+  await expect(page.locator('[data-book-slug=matei]')).toBeInViewport();
+  await page.fill('#bible-search-input', 'ps 50');
+  await expect(page.locator('#salt a')).toHaveText(/Psalmul 50/);
+  await expect(page.locator('#azi')).toBeHidden();
+  await page.press('#bible-search-input', 'Enter');
+  await page.waitForURL('**/psalmi/50');
 });

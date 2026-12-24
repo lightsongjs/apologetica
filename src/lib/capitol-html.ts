@@ -33,7 +33,7 @@ export function capitolHtml({ bookSlug, chapterNum, pericopes }: CapitolDate): s
   return `<article class="capitol${POEZIE.has(bookSlug) ? ' poezie' : ''}">
     <h2 class="titlu" data-chapter-marker="${chapterNum}">${nume}</h2>
     ${sectiuni}
-    <button type="button" class="am-citit" data-cheie="${bookSlug}/${chapterNum}" aria-pressed="false">
+    <button type="button" class="am-citit" data-cheie="${bookSlug}/${chapterNum}" aria-pressed="false" disabled>
       <span class="stea" aria-hidden="true"></span>
       <span class="am-citit-text">Am citit</span>
     </button>

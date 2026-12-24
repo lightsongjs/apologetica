@@ -232,8 +232,9 @@ const capitol = capitolHtml({
 
   function pregateste(capitol: Element) {
     chapterObserver.observe(capitol.querySelector('[data-chapter-marker]')!);
-    const buton = capitol.querySelector<HTMLElement>('.am-citit')!;
+    const buton = capitol.querySelector<HTMLButtonElement>('.am-citit')!;
     arata(buton, citite.are(buton.dataset.cheie));
+    buton.disabled = false; // abia acum apăsarea chiar se ține minte
   }
 
   function arata(buton: HTMLElement, citit: boolean) {

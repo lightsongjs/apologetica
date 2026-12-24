@@ -72,63 +72,46 @@ const date = { versete, chipuri, peRand, numeCarte };
 ---
 
 <Base title="Biblia Ortodoxă" headerTitle="Apologetica" activeTab="biblia" maxWidth="lat">
-  <!-- Azi: bolta, praznicul, versetul -->
-  <section slot="banda" class="azi banda registru" aria-label="Citirea de azi">
-    <div class="azi-interior">
-      <Bolta />
-      <div class="azi-text">
-        <h2 id="azi-praznic" class="titlu"></h2>
-        <blockquote id="azi-verset" class="titlu"></blockquote>
-        <a id="azi-citeste" class="azi-buton" href="/biblia/noul-testament/matei/1">Citește</a>
+  <!-- Întâi căutarea; ziua de azi stă pe un singur rând -->
+  <section slot="banda" class="banda registru px-4 pt-2 pb-6">
+    <div class="max-w-2xl mx-auto">
+      <div class="cautare">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input id="bible-search-input" type="search" enterkeyhint="search" autocomplete="off" aria-label="Caută în Biblie" placeholder="Psalmul 50, Ioan 3:16, Matei…" />
+        <button id="bible-search-clear" type="button" class="hidden" aria-label="Șterge căutarea">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div id="mode-track" class="relative flex mt-2.5 bg-white/10 rounded-lg p-0.5">
+        <div id="mode-slider" class="absolute top-0.5 left-0.5 h-[calc(100%-4px)] rounded-md bg-white/20 transition-all duration-300 ease-out" style="width: calc(33.333% - 2px);"></div>
+        <button id="mode-books" type="button" class="mode-btn">Cărți</button>
+        <button id="mode-verse" type="button" class="mode-btn">Verset</button>
+        <button id="mode-text" type="button" class="mode-btn">În text</button>
+      </div>
+
+      <div id="azi">
+        <a id="azi-citeste" class="azi-rand" href="/biblia/noul-testament/matei/1">
+          <time class="azi-data"><strong id="azi-zi" class="titlu"></strong><span id="azi-luna"></span></time>
+          <span>
+            <span id="azi-praznic" class="block text-aur"></span>
+            <span id="azi-verset" class="titlu"></span>
+            <span id="azi-buton" class="block underline decoration-aur underline-offset-4 mt-1"></span>
+          </span>
+        </a>
         <p class="azi-legaturi">
           <a id="azi-continua" hidden></a>
-          <a id="azi-psalm" href="/biblia/vechiul-testament/psalmi/1">Psalmul de azi</a>
-          <a href="#cuprins">Alege o carte</a>
+          <button id="azi-psalmi" type="button">Psalmi</button>
+          <a href="#bolta">Bolta ta</a>
         </p>
-        <p id="azi-stele" class="azi-stele"></p>
       </div>
-    </div>
-  </section>
-
-  <!-- Chipul zilei -->
-  <section id="chip" class="chip" aria-labelledby="chip-nume" hidden>
-    <a id="chip-nisa" class="nisa-cadru" tabindex="-1" aria-hidden="true"><div class="nisa"><span></span></div></a>
-    <div>
-      <p id="chip-fel" class="text-rubrica"></p>
-      <h2 class="titlu"><a id="chip-nume"></a></h2>
-      <p id="chip-titlu" class="text-on-surface-variant"></p>
-      <p id="chip-text" class="chip-text"></p>
-      <p id="chip-altii"></p>
     </div>
   </section>
 
   <div id="cuprins" class="pt-4 pb-6 max-w-2xl mx-auto">
-    <h2 class="titlu text-3xl text-primary mb-5">Cărțile Bibliei</h2>
-    <!-- Mode Segmented Control -->
-    <div id="mode-track" class="relative flex mb-3 bg-primary/10 rounded-lg p-0.5">
-      <div id="mode-slider" class="absolute top-0.5 left-0.5 h-[calc(100%-4px)] rounded-md bg-primary dark:bg-[#2a4a80] transition-all duration-300 ease-out" style="width: calc(33.333% - 2px);"></div>
-      <button id="mode-books" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-white transition-colors duration-200">Cărți</button>
-      <button id="mode-verse" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-on-surface-variant transition-colors duration-200">Verset</button>
-      <button id="mode-text" class="mode-btn relative z-10 flex-1 py-2.5 rounded-md text-[0.95rem] font-medium text-on-surface-variant transition-colors duration-200">În text</button>
-    </div>
+    <h2 class="sr-only">Cărțile Bibliei</h2>
 
-    <!-- Search Bar -->
-    <div class="mb-5">
-      <div class="relative">
-        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
-        <input
-          type="search"
-          id="bible-search-input"
-          placeholder="Numele cărții…"
-          enterkeyhint="search"
-          class="w-full bg-surface rounded-lg py-3 pl-11 pr-10 text-base outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-on-surface-variant"
-          autocomplete="off"
-        />
-        <button id="bible-search-clear" aria-label="Șterge căutarea" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary p-1 rounded-full hover:bg-primary/10 transition-colors">
-          <span class="material-symbols-outlined text-lg">close</span>
-        </button>
-      </div>
-    </div>
+    <!-- Trimiterea scrisă de mână: „ps 50”, „ioan 3 16” -->
+    <div id="salt" class="hidden"></div>
 
     <!-- Text Search Action (shown in text mode) -->
     <div id="text-search-action" class="hidden mb-5">
@@ -212,6 +195,30 @@ const date = { versete, chipuri, peRand, numeCarte };
     <p id="bible-quote" class="hidden"></p>
   </div>
 
+  <!-- Chipul zilei -->
+  <section id="chip" class="chip" aria-labelledby="chip-nume" hidden>
+    <a id="chip-nisa" class="nisa-cadru" tabindex="-1" aria-hidden="true"><div class="nisa"><span></span></div></a>
+    <div>
+      <p id="chip-fel" class="text-rubrica"></p>
+      <h2 class="titlu"><a id="chip-nume"></a></h2>
+      <p id="chip-titlu" class="text-on-surface-variant"></p>
+      <p id="chip-text" class="chip-text"></p>
+      <p id="chip-altii"></p>
+    </div>
+  </section>
+
+  <!-- Bolta: capitolele citite -->
+  <section id="bolta" class="azi banda" aria-labelledby="bolta-titlu">
+    <div class="azi-interior">
+      <Bolta />
+      <div class="azi-text">
+        <h2 id="bolta-titlu" class="titlu text-4xl">Bolta ta</h2>
+        <p id="azi-stele" class="mt-2"></p>
+        <p id="azi-urmeaza" class="mt-2 text-aur"></p>
+      </div>
+    </div>
+  </section>
+
   <!-- Chapter Popup (for Caută Cărți mode) -->
   <div id="chapter-popup-overlay" class="fixed inset-0 bg-[#0c182c]/60 z-50 hidden"></div>
   <div id="chapter-popup" role="dialog" aria-labelledby="popup-book-name" inert class="fixed bottom-0 left-0 right-0 mx-auto max-w-2xl z-50 bg-surface rounded-t-2xl shadow-2xl translate-y-full transition-transform duration-300 ease-out flex flex-col" style="height: 65vh;">
@@ -239,6 +246,7 @@ const date = { versete, chipuri, peRand, numeCarte };
       var gridVT = document.getElementById('grid-vt');
       var gridNT = document.getElementById('grid-nt');
       var noResults = document.getElementById('no-results');
+      var salt = document.getElementById('salt');
       var bibleQuote = document.getElementById('bible-quote');
       var bookCards = document.querySelectorAll('.book-card');
       // Text search
@@ -316,6 +324,8 @@ const date = { versete, chipuri, peRand, numeCarte };
       }
 
       function hideAll() {
+        document.documentElement.classList.add('cu-cautare');
+        salt.classList.add('hidden');
         gridVT.style.display = '';
         gridNT.style.display = '';
         tabsContainer.classList.add('hidden');
@@ -332,6 +342,7 @@ const date = { versete, chipuri, peRand, numeCarte };
 
       function showDefault() {
         hideAll();
+        document.documentElement.classList.remove('cu-cautare');
         document.getElementById('cuprins').classList.remove('se-cauta');
         tabsContainer.classList.remove('hidden');
         bibleQuote.classList.remove('hidden');
@@ -349,10 +360,9 @@ const date = { versete, chipuri, peRand, numeCarte };
         modeSlider.style.left = 'calc(' + (idx * 33.333) + '% + 2px)';
         // Update text colors
         modeBtns.forEach(function(btn, i) {
-          if (i === idx) { btn.classList.remove('text-on-surface-variant'); btn.classList.add('text-white'); }
-          else { btn.classList.remove('text-white'); btn.classList.add('text-on-surface-variant'); }
+          btn.setAttribute('aria-pressed', String(i === idx));
         });
-        if (mode === 'books') searchInput.placeholder = 'Numele cărții…';
+        if (mode === 'books') searchInput.placeholder = 'Psalmul 50, Ioan 3:16, Matei…';
         else if (mode === 'verse') searchInput.placeholder = 'Carte, apoi capitol și verset…';
         else searchInput.placeholder = 'Cuvânt sau frază…';
         // Keep what the user typed and re-run it in the new mode.
@@ -360,7 +370,7 @@ const date = { versete, chipuri, peRand, numeCarte };
         selectedBook = null;
         selectedChapter = null;
         var val = searchInput.value.trim();
-        if (mode === 'text' && val.length >= 3) performTextSearch();
+        if (mode === 'text' && val.length >= 3 && !trimiteri(val).length) performTextSearch();
         else runSearch(val);
       }
       modeBtns.forEach(function(btn) {
@@ -568,7 +578,19 @@ const date = { versete, chipuri, peRand, numeCarte };
         runSearch(val);
       });
 
+      function trimiteri(val) { return window.__salturi ? window.__salturi(val, allBooks) : []; }
+
       function runSearch(val) {
+        // „ps 50” duce direct la psalm, în orice fel de căutare
+        var gasite = selectedBook ? [] : trimiteri(val);
+        if (gasite.length) {
+          hideAll();
+          salt.innerHTML = gasite.map(function(g) {
+            return '<a href="' + g.href + '" class="salt"><span class="titlu">' + g.nume + '</span><span>Deschide</span></a>';
+          }).join('');
+          salt.classList.remove('hidden');
+          return;
+        }
         if (searchMode === 'books') { searchBooksMode(val); }
         else if (searchMode === 'verse') { searchVerseMode(val); }
         else {
@@ -580,6 +602,8 @@ const date = { versete, chipuri, peRand, numeCarte };
       }
 
       searchInput.addEventListener('keydown', function(e) {
+        var prima = e.key === 'Enter' && !salt.classList.contains('hidden') && salt.querySelector('a');
+        if (prima) { e.preventDefault(); location.href = prima.href; return; }
         if (e.key === 'Enter' && searchMode === 'text' && searchInput.value.trim().length >= 3) {
           e.preventDefault();
           searchInput.blur(); // drop the keyboard so the results are visible
@@ -647,6 +671,10 @@ const date = { versete, chipuri, peRand, numeCarte };
       });
       switchTab(activeTab);
 
+      document.getElementById('azi-psalmi').addEventListener('click', function() {
+        openPopup('psalmi', 'VT', 151, 'Psalmi');
+      });
+
       // Header search scrolls to bible search
       var headerSearchBtn = document.getElementById('header-search-btn');
       if (headerSearchBtn) {
@@ -669,25 +697,23 @@ const date = { versete, chipuri, peRand, numeCarte };
   .azi-interior { max-width: 26rem; margin-inline: auto; }
   .azi .bolta { max-width: 22rem; margin-inline: auto; }
   .azi-text { text-align: center; padding-top: 1.1rem; }
-  #azi-praznic { color: var(--color-aur); font-size: 1.2rem; }
-  #azi-praznic:empty { display: none; }
-  #azi-verset { font-size: 1.7rem; line-height: 1.24; margin: 0.5rem 0 1.4rem; min-height: 4rem; }
-  #azi-verset.lung { font-size: 1.35rem; line-height: 1.32; }
-  .azi-buton {
-    display: inline-block;
-    padding: 0.8rem 2rem;
-    border-radius: 0.5rem;
-    background: var(--color-aur);
-    color: #2b1d04;
-    font-weight: 650;
-    font-size: 1.1rem;
-    transition: background 0.2s;
-  }
-  .azi-buton:hover { background: #f0cb6b; }
-  .azi-legaturi { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin-top: 0.7rem; }
-  .azi-legaturi a { padding: 0.5rem 0; text-decoration: underline; text-decoration-color: var(--color-aur); text-underline-offset: 5px; }
+  #bolta { margin-inline: calc(50% - 50vw); margin-bottom: -2rem; padding-top: 2rem; }
+
+  .mode-btn { position: relative; z-index: 1; flex: 1; padding: 0.55rem 0; font-size: 0.95rem; font-weight: 500; cursor: pointer; }
+
+  .azi-rand { display: grid; grid-template-columns: auto 1fr; gap: 1rem; align-items: center; margin-top: 1.1rem; font-size: 0.95rem; line-height: 1.35; }
+  .azi-data { display: grid; place-content: center; justify-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; line-height: 1; font-size: 0.85rem; box-shadow: inset 0 0 0 2px var(--color-aur), inset 0 0 0 5px var(--banda), inset 0 0 0 5.75px var(--color-aur); }
+  .azi-data strong { font-size: 1.75rem; line-height: 1; color: var(--color-aur); }
+  #azi-verset { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 1.15rem; line-height: 1.25; text-wrap: wrap; }
+
+  /* Cât timp cauți, rămân doar rezultatele */
+  .cu-cautare :is(#azi, #chip, #bolta) { display: none; }
+  .salt { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.9rem 0; border-bottom: 1px solid var(--linie); color: var(--color-on-surface-variant); }
+  .salt .titlu { font-size: 1.75rem; color: var(--color-primary); }
+
+  .azi-legaturi { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 0.5rem; }
+  .azi-legaturi :is(a, button) { cursor: pointer; padding: 0.5rem 0; text-decoration: underline; text-decoration-color: var(--color-aur); text-underline-offset: 5px; }
   .azi-legaturi a[hidden] { display: none; }
-  .azi-stele { margin-top: 0.6rem; font-size: 0.9rem; color: #c3d2ea; }
 
   @media (min-width: 56rem) {
     .azi { background: radial-gradient(circle at 72% 50%, #2f5fa8, var(--banda) 24rem); padding-block: 2.5rem 3.25rem; }
@@ -695,9 +721,6 @@ const date = { versete, chipuri, peRand, numeCarte };
     .azi-interior { max-width: 56rem; display: grid; grid-template-columns: 1fr 26rem; gap: 3.5rem; align-items: center; }
     .azi .bolta { max-width: none; order: 2; }
     .azi-text { text-align: left; padding: 0; }
-    .azi-legaturi { justify-content: flex-start; }
-    #azi-verset { font-size: 2.5rem; line-height: 1.15; }
-    #azi-verset.lung { font-size: 1.9rem; line-height: 1.25; }
   }
 
   .text-rubrica { color: var(--rubrica); font-weight: 600; }
@@ -758,54 +781,61 @@ const date = { versete, chipuri, peRand, numeCarte };
 
 <script>
   import { praznicul, praznicUrmator, ziuaDinAn, ziUTC } from '../../lib/calendar';
+  import { salturi } from '../../lib/referinta';
   import { CITIRI } from '../../lib/citire';
   import { PRAZNUIRI } from '../../lib/chipuri';
 
   const date = JSON.parse(document.getElementById('date-azi')!.textContent!);
   const el = (id: string) => document.getElementById(id)!;
   const w = window as any;
+  w.__salturi = salturi;
 
   function arataZiua() {
     const acum = new Date();
     const zi = ziUTC(acum);
     const n = ziuaDinAn(zi);
 
-    el('azi-saptamana').textContent = acum.toLocaleDateString('ro', { weekday: 'long' });
+    const luna = (month: 'long' | 'short') => acum.toLocaleDateString('ro', { month });
     el('azi-zi').textContent = String(acum.getDate());
-    el('azi-luna').textContent = acum.toLocaleDateString('ro', { month: 'long' });
+    el('azi-luna').textContent = luna('short').replace('.', '');
+    el('bolta-saptamana').textContent = acum.toLocaleDateString('ro', { weekday: 'long' });
+    el('bolta-zi').textContent = String(acum.getDate());
+    el('bolta-luna').textContent = luna('long');
 
     const praznic = praznicul(zi);
     const urmator = praznicUrmator(zi);
-    const peste = urmator && (urmator.peste === 1 ? 'Mâine' : `Peste ${urmator.peste} zile`);
-    el('azi-praznic').textContent = praznic ? praznic.nume : urmator ? `${peste}: ${urmator.nume}` : '';
+    // Spune de unde vine citirea: de la praznic sau din rândul Evangheliilor
+    el('azi-praznic').textContent = praznic ? praznic.nume : 'Evangheliile, pe rând';
+    el('azi-urmeaza').textContent = urmator
+      ? `${urmator.peste === 1 ? 'Mâine' : `Peste ${urmator.peste} zile`}: ${urmator.nume}`
+      : '';
 
     const citire = praznic ?? CITIRI[n % CITIRI.length];
-    const text: string = date.versete[`${citire.carte}/${citire.capitol}/${citire.verset}`];
-    const verset = el('azi-verset');
-    verset.textContent = text;
-    verset.classList.toggle('lung', text.length > 115);
-    const buton = el('azi-citeste') as HTMLAnchorElement;
-    buton.textContent = `${w.__citite.are(`${citire.carte}/${citire.capitol}`) ? 'Recitește' : 'Citește'} ${date.numeCarte[citire.carte]} ${citire.capitol}`;
-    buton.href = `/biblia/noul-testament/${citire.carte}/${citire.capitol}`;
-
-    const psalm = (n % 150) + 1;
-    const legaturaPsalm = el('azi-psalm') as HTMLAnchorElement;
-    legaturaPsalm.textContent = `Psalmul ${psalm}`;
-    legaturaPsalm.href = `/biblia/vechiul-testament/psalmi/${psalm}`;
+    const cheie = `${citire.carte}/${citire.capitol}`;
+    el('azi-verset').textContent = date.versete[`${cheie}/${citire.verset}`];
+    el('azi-buton').textContent = `${w.__citite.are(cheie) ? 'Recitește' : 'Citește'} ${date.numeCarte[citire.carte]} ${citire.capitol}`;
+    const rand = el('azi-citeste') as HTMLAnchorElement;
+    rand.href = `/biblia/noul-testament/${cheie}`;
 
     const ultima = JSON.parse(localStorage.getItem('ultima-citire') || 'null');
     const continua = el('azi-continua') as HTMLAnchorElement;
-    if (ultima && ultima.cale !== buton.getAttribute('href')) {
+    if (ultima && ultima.cale !== rand.getAttribute('href')) {
       continua.textContent = `Continuă ${ultima.nume}`;
       continua.href = ultima.cale;
       continua.hidden = false;
     }
 
-    const { aprinse, total } = w.__bolta(`${citire.carte}/${citire.capitol}`);
-    el('azi-stele').textContent =
-      aprinse === 0 ? 'Fiecare capitol citit aprinde o stea pe boltă.'
-      : aprinse === 1 ? `O stea aprinsă din ${total}.`
-      : `${aprinse}${aprinse % 100 === 0 || aprinse % 100 > 19 ? ' de' : ''} stele aprinse din ${total}.`;
+    // Bolta se desenează când ajungi la ea, ca să vezi cum se aprinde steaua nouă
+    new IntersectionObserver((intrari, obs) => {
+      if (!intrari[0].isIntersecting) return;
+      obs.disconnect();
+      const { aprinse, total } = w.__bolta(cheie);
+      sessionStorage.removeItem('stea-noua');
+      el('azi-stele').textContent =
+        aprinse === 0 ? 'Fiecare capitol citit aprinde o stea.'
+        : aprinse === 1 ? `O stea aprinsă din ${total}.`
+        : `${aprinse}${aprinse % 100 === 0 || aprinse % 100 > 19 ? ' de' : ''} stele aprinse din ${total}.`;
+    }, { threshold: 0.35 }).observe(document.querySelector('.bolta')!);
 
     // Chipul zilei
     const praznuiti = (PRAZNUIRI[`${zi.getUTCMonth() + 1}-${zi.getUTCDate()}`] ?? []).map((s) => date.chipuri[s]);
@@ -838,8 +868,6 @@ const date = { versete, chipuri, peRand, numeCarte };
   }
 
   arataZiua();
-  // Aprinderea stelei noi se arată o singură dată
-  sessionStorage.removeItem('stea-noua');
 
   // Aplicația rămasă deschisă peste noapte trece singură la ziua nouă
   const deschisa = new Date().toDateString();
