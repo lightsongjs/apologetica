@@ -1,5 +1,6 @@
 ---
 import Base from '../../../../layouts/Base.astro';
+import Selectie from '../../../../components/Selectie.astro';
 import { getCollection } from 'astro:content';
 import { BOOKS_METADATA } from '../../../../lib/bible-books';
 import { formatVerses } from '../../../../lib/bible-format';
@@ -113,6 +114,8 @@ const capitol = capitolHtml({
     <button id="derulare-continua" type="button" aria-pressed="false" aria-label="Treci singur la capitolul următor" title="Treci singur la capitolul următor"><span class="material-symbols-outlined">skip_next</span></button>
     <button id="derulare-opreste" type="button" aria-label="Oprește derularea"><span class="material-symbols-outlined">stop</span></button>
   </div>
+
+  <Selectie />
 </Base>
 
 <style is:global>
@@ -237,8 +240,10 @@ const capitol = capitolHtml({
 <script>
   import { capitolHtml } from '../../../../lib/capitol-html';
   import { pregatesteDerularea } from '../../../../lib/derulare';
+  import { pregatesteSelectia } from '../../../../lib/selectie';
   import { calculeaza, START } from '../../../../lib/plan-citire';
-  import { desfaDatele, minute, procente, ziua } from '../../../../lib/citirea-ui';
+  import { desfaDatele, laSchimbare, minute, procente, ziua } from '../../../../lib/citirea-ui';
+  import { tine } from '../../../../lib/memorie';
 
   const continut = document.getElementById('chapters-content')!;
   const sentinel = document.getElementById('load-sentinel')!;
@@ -265,7 +270,7 @@ const capitol = capitolHtml({
       visibleChapter = topChapter;
       const newPath = `/biblia/${testament}/${carte}/${topChapter}`;
       history.replaceState(null, '', newPath);
-      localStorage.setItem('pwa-last-path', newPath);
+      tine('pwa-last-path', newPath);
       tineMinteUltimul(topChapter);
       if (titluAntet) titluAntet.textContent = `${nume} ${topChapter}`;
     }
@@ -273,9 +278,7 @@ const capitol = capitolHtml({
 
   // „Continuă” de pe prima pagină: capitolul la care ai ajuns, nu cel la care ai intrat
   function tineMinteUltimul(ch: number) {
-    try {
-      localStorage.setItem('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${ch}`, nume: `${nume} ${ch}` }));
-    } catch { /* memorie plină: capitolul se citește și așa */ }
+    tine('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${ch}`, nume: `${nume} ${ch}` }));
   }
   tineMinteUltimul(initialChapter);
 
@@ -291,16 +294,21 @@ const capitol = capitolHtml({
     const data: string | undefined = citite.toate()[buton.dataset.cheie!];
     const nota = buton.querySelector('.am-citit-nota')!;
     buton.setAttribute('aria-pressed', String(!!data));
+    // Apăsarea face ce scrie acum pe buton, chiar dacă între timp s-a schimbat ziua sau jurnalul
+    if (data && data >= azi) buton.dataset.anuleaza = data;
+    else delete buton.dataset.anuleaza;
     buton.querySelector('.am-citit-text')!.textContent =
       !data ? 'Am citit' : data === azi ? 'Citit azi' : `Citit pe ${ziua(data, azi)}`;
-    nota.textContent =
+    const scris =
       !data ? 'Apasă ca să aprinzi steaua'
+      : data > azi ? 'Apasă ca să anulezi' // ceas dat înapoi sau alt fus
       : data !== azi ? 'Apasă dacă l-ai recitit'
       : azi < START ? `Steaua e aprinsă. Provocarea începe pe ${ziua(START, azi)}.`
       : carte === 'psalmi' ? 'Steaua e aprinsă. Psalmii nu intră în ținte.'
       : 'Steaua e aprinsă pe boltă.';
+    nota.textContent = scris;
     if (data === azi && azi >= START && carte !== 'psalmi') cuvinte().then((c) => {
-      if (!c || citite.toate()[buton.dataset.cheie!] !== azi) return;
+      if (!c || nota.textContent !== scris) return; // între timp s-a schimbat, sau a apărut o eroare
       const rez = calculeaza(citite.jurnal(), c, azi);
       const min = Math.round(rez.zile.at(-1)!.minute);
       nota.textContent = rez.terminat
@@ -317,31 +325,35 @@ const capitol = capitolHtml({
       .catch(() => { cerere = undefined; return null; }));
   }
 
-  // Prima apăsare pune data de azi (și la recitire: steaua rămâne aprinsă, se schimbă ziua);
-  // a doua apăsare în aceeași zi îndreaptă o apăsare greșită.
-  const inainte: Record<string, string | undefined> = {};
+  // Apăsarea pune data de azi (și la recitire: steaua rămâne aprinsă, se schimbă ziua);
+  // pe „Citit azi” anulează citirea arătată, ca să îndrepte o apăsare greșită.
   continut.addEventListener('click', (e) => {
     const buton = (e.target as Element).closest<HTMLElement>('.am-citit');
     if (!buton) return;
     const cheie = buton.dataset.cheie!;
-    const data = citite.toate()[cheie];
-    const citit = data !== citite.azi();
-    if (citit) inainte[cheie] = data;
-    citite.pune(cheie, citit ? citite.azi() : inainte[cheie]);
-    // Memoria plină sau blocată nu dă eroare: se vede doar că ziua n-a rămas scrisă
-    if ((citite.toate()[cheie] === citite.azi()) !== citit) {
+    const deAnulat = buton.dataset.anuleaza;
+    const zi: string = deAnulat ?? citite.azi();
+    const scrise = () => citite.jurnal().filter((i: any) => i.capitol === cheie && i.data === zi);
+    const noua = !deAnulat && !citite.are(cheie);
+    if (deAnulat) scrise().forEach((i: any) => citite.sterge(i.id));
+    else citite.adauga(cheie, zi);
+    // Memoria plină sau blocată nu dă eroare: se vede doar că n-a rămas scris
+    if ((scrise().length > 0) === !!deAnulat) {
       arata(buton);
       buton.querySelector('.am-citit-nota')!.textContent = 'Nu s-a putut salva: memoria browserului e plină sau blocată.';
       return;
     }
     continut.querySelectorAll<HTMLElement>('.am-citit').forEach(arata); // minutele de azi se schimbă la toate
-    buton.classList.toggle('aprinsa', citit);
+    buton.classList.toggle('aprinsa', !deAnulat);
     // Bolta de pe prima pagină arată o dată aprinderea stelei noi
-    if (citit && !data) sessionStorage.setItem('stea-noua', cheie);
-    else sessionStorage.removeItem('stea-noua');
+    try {
+      if (noua) sessionStorage.setItem('stea-noua', cheie);
+      else sessionStorage.removeItem('stea-noua');
+    } catch { /* memorie plină: steaua apare fără animație */ }
   });
 
   continut.querySelectorAll('.capitol').forEach(pregateste);
+  laSchimbare(() => continut.querySelectorAll<HTMLElement>('.am-citit').forEach(arata));
 
   // Jump to the verse asked for by search results (#v5) and mark it
   const verseMatch = location.hash.match(/^#v(\d+)$/);
@@ -368,12 +380,13 @@ const capitol = capitolHtml({
     // Save scroll position periodically for precise restore
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
-      localStorage.setItem('pwa-scroll-y', String(window.scrollY));
-      localStorage.setItem('pwa-scroll-path', location.pathname);
+      tine('pwa-scroll-y', String(window.scrollY));
+      tine('pwa-scroll-path', location.pathname);
     }, 300);
   }, { passive: true });
   document.addEventListener('focusin', () => document.documentElement.classList.remove('citire-jos'));
 
+  pregatesteSelectia(continut);
   pregatesteDerularea(continut, () => [...continut.querySelectorAll<HTMLElement>('.am-citit')]);
 
   const loadObserver = new IntersectionObserver((entries) => {

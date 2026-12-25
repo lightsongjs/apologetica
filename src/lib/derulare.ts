@@ -4,6 +4,8 @@
  * un rând de 28px. Se înmulțesc cu înălțimea reală a rândului, deci ritmul în rânduri pe
  * minut rămâne același când mărești textul.
  */
+import { tine, tinut } from './memorie';
+
 export const VITEZE = [5, 7, 9, 12, 15, 19, 24, 30, 38, 48];
 const RAND_DE_BAZA = 28;
 
@@ -23,8 +25,8 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
   const pastila = el('derulare');
   const html = document.documentElement;
 
-  let nivel = treapta(localStorage.getItem('derulare-viteza'));
-  let continua = localStorage.getItem('derulare-continua') === '1';
+  let nivel = treapta(tinut('derulare-viteza'));
+  let continua = tinut('derulare-continua') === '1';
   let pornita = false;
   let cadru = 0;
   let ultimul = 0;
@@ -65,7 +67,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
       pozitie = window.scrollY;
       oprire = urmatoarea();
     }
-    if (!deget && acum >= asteapta) {
+    if (!deget && acum >= asteapta && !html.classList.contains('selectie')) { // pauză cât selectezi sau scrii
       const capat = html.scrollHeight - window.innerHeight;
       oprire ??= urmatoarea();
       if ((!continua && oprire && mijloc(oprire) <= window.innerHeight * 0.55) || pozitie >= capat - 1) return opreste();
@@ -97,7 +99,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
 
   function schimba(directie: number) {
     nivel = treapta(nivel + directie);
-    localStorage.setItem('derulare-viteza', String(nivel));
+    tine('derulare-viteza', String(nivel));
     arata();
   }
 
@@ -107,7 +109,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
   el('derulare-repede').addEventListener('click', () => schimba(1));
   el('derulare-continua').addEventListener('click', () => {
     continua = !continua;
-    localStorage.setItem('derulare-continua', continua ? '1' : '0');
+    tine('derulare-continua', continua ? '1' : '0');
     oprire = urmatoarea();
     arata();
   });

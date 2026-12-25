@@ -1,0 +1,339 @@
+---
+/** „Notițele tale”: evidențierile din Biblie, cu notițele lor, și drumul lor spre Obsidian. */
+import Base from '../../../layouts/Base.astro';
+---
+
+<Base title="Notițele tale" headerTitle="Notițele tale" backHref="/biblia/" activeTab="biblia" maxWidth="full" hideBottomNav={true}>
+  <div slot="banda" class="banda registru h-2"></div>
+
+  <div class="nt-lat pt-5 pb-10">
+    <p id="nt-blocat" class="py-1">Notițele se țin doar pe acest dispozitiv, așa că pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat. Textul Bibliei se citește și fără ele.</p>
+    <script is:inline>
+      try {
+        localStorage.getItem('notite'); // aruncă dacă memoria e blocată
+        document.getElementById('nt-blocat').hidden = true;
+      } catch {}
+    </script>
+    <p id="nt-stricat" hidden>Notițele salvate pe acest dispozitiv nu se mai pot citi. Nu s-a șters nimic: textul lor a rămas în memoria browserului, iar o notiță nouă nu scrie peste el.</p>
+
+    <div id="nt-gol" hidden>
+      <h2 class="titlu nt-titlu">Nicio notiță încă</h2>
+      <p class="mt-2 max-w-[60ch]">Deschide un capitol, selectează un text (pe telefon, ține apăsat pe el), apoi alege „Evidențiază” sau „Notiță”. Tot ce păstrezi apare aici.</p>
+      <a class="nt-legatura mt-2" href="/biblia/">Deschide Biblia</a>
+    </div>
+
+    <div id="nt" class="nt-coloane" hidden>
+      <section class="min-w-0" aria-label="Notițele tale">
+        <div id="nt-trimite"></div>
+        <div id="nt-loturi"></div>
+        <button id="nt-export" type="button" class="nt-legatura">Exportă tot</button>
+        <p id="nt-eroare" role="alert"></p>
+        <div id="nt-filtre"></div>
+        <ul id="nt-lista"></ul>
+        <p class="nt-nota mt-5">Notițele stau doar în acest browser. „Exportă tot” le salvează într-un fișier.</p>
+      </section>
+      <section id="nt-obsidian">
+        <h2 class="titlu nt-titlu">Ce ajunge în Obsidian</h2>
+        <p class="nt-nota mt-1.5 mb-4">Câte un fișier pentru fiecare carte. Ce e nou se adaugă la sfârșit; o notiță schimbată după trimitere se adaugă încă o dată.</p>
+        <pre><b id="nt-fisier"></b><span id="nt-mostra"></span></pre>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<style is:global>
+  #antet > div, .nt-lat { max-width: 67.5rem; margin-inline: auto; }
+  .nt-titlu { font-size: 1.6rem; line-height: 1.15; color: var(--color-primary); }
+  .nt-nota { font-size: 0.95rem; line-height: 1.45; color: var(--color-on-surface-variant); }
+  .nt-legatura { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  #nt-eroare:not(:empty) { margin: 0.25rem 0 0.75rem; color: var(--rubrica); font-weight: 600; }
+
+  .nt-coloane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem 4rem; }
+  .nt-coloane[hidden], #nt-obsidian { display: none; }
+  @media (min-width: 56rem) {
+    .nt-coloane { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0.75rem; }
+    #nt-obsidian:not([hidden]) { display: block; }
+    .nt-schimbate { display: none; } /* scrie deja în dreapta */
+  }
+  #nt-obsidian pre { padding: 1.25rem; border-radius: 0.5rem; background: var(--color-surface); font-size: 0.95rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  .nt-buton, .nt-stare { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; min-height: 3.125rem; padding: 0.4rem 1rem; border-radius: 0.5rem; }
+  .nt-buton { background: var(--color-primary); color: var(--color-surface); font-weight: 600; cursor: pointer; }
+  .nt-buton .material-symbols-outlined { font-size: 1.25rem; }
+  .nt-stare { background: var(--linie); }
+  .nt-lot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--linie); }
+  .nt-lot > span { min-width: 0; }
+  .nt-lot .nt-nota { display: block; }
+  .nt-lot .nt-legatura { flex: none; }
+  #nt-loturi > p { margin: 0.6rem 0 0.25rem; }
+  #nt-export[hidden] { display: none; }
+
+  #nt-filtre { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.25rem; }
+  #nt-filtre button { min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; background: var(--linie); cursor: pointer; }
+  #nt-filtre button[aria-pressed="true"] { background: var(--color-primary); color: var(--color-surface); }
+
+  #nt-lista > li { padding: 1rem 0 0.25rem; border-bottom: 1px solid var(--linie); }
+  .nt-verset { display: block; }
+  .nt-cap { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.15rem; font-size: 0.95rem; }
+  .nt-cap b { font-weight: 600; color: var(--rubrica); }
+  .nt-verset:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .nt-cap time { flex: none; color: var(--color-on-surface-variant); }
+  .nt-citat { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; line-height: 1.7; overflow-wrap: anywhere; }
+  .nt-scris { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .nt-scris .material-symbols-outlined { flex: none; font-size: 1.375rem; color: var(--color-primary); }
+  .nt-scris > span:last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .nt-fapte { display: flex; gap: 1.5rem; }
+  .nt-fapte .nt-legatura { font-size: 0.95rem; }
+  .nt-stearsa { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: -0.75rem; }
+  .nt-editor { width: 100%; min-height: 6rem; max-height: 60vh; margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--color-on-surface-variant); border-radius: 0.5rem; background: var(--color-surface); font-size: 1rem; line-height: 1.5; field-sizing: content; }
+</style>
+
+<script>
+  import { eTrimisa, marcheazaTrimise, modifica, refa, stareaMemoriei, sterge, toate, type Notita } from '../../../lib/notite';
+  import { intrareMarkdown, limitaLegaturii, loturi, totMarkdown, trimiterea, type Lot } from '../../../lib/notite-export';
+  import { cate, ziua } from '../../../lib/citirea-ui';
+
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const LIMITA = limitaLegaturii(navigator.userAgent);
+  const NESALVAT = 'Nu s-a putut salva: memoria browserului e plină sau blocată.';
+
+  let doarCuNota = false;
+  /** Lista de cărți de sub buton: cele cu noutăți, sau toate, pentru retrimitere */
+  let lista: 'inchisa' | 'noi' | 'toate' = 'inchisa';
+  const plecate: string[][] = []; // ce s-a trimis cât e pagina deschisă
+  const sterse = new Map<string, Notita>(); // șterse acum, ca să se poată anula
+  /** Rândul în lucru. Caseta trăiește aici, ca o redesenare să nu piardă ce ai scris. */
+  let editata: { nota: Notita; caseta: HTMLTextAreaElement } | null = null;
+
+  /** Element cu text pus ca text, niciodată ca HTML. `cheie` ține focusul peste redesenări. */
+  function h(tag: string, atribute: Record<string, string>, ...copii: (Node | string)[]): HTMLElement {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(atribute)) e.setAttribute(k, v);
+    e.append(...copii);
+    return e;
+  }
+  const iconita = (nume: string) => h('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true' }, nume);
+  function buton(clasa: string, cheie: string, apasa: () => void, ...copii: (Node | string)[]) {
+    const b = h('button', { type: 'button', class: clasa, 'data-cheie': cheie }, ...copii);
+    b.addEventListener('click', apasa);
+    return b;
+  }
+  const focus = (cheie: string) => document.querySelector<HTMLElement>(`[data-cheie="${CSS.escape(cheie)}"]`)?.focus();
+  const eroare = (text = '') => { el('nt-eroare').textContent = text; };
+
+  // ── Trimiterea în Obsidian ──
+  // Browserul deschide o singură legătură obsidian:// la o apăsare, deci câte una de carte.
+
+  function legatura(lot: Lot, clasa: string, cheie: string, ...copii: (Node | string)[]) {
+    const a = h('a', { href: lot.url, class: clasa, 'data-cheie': cheie }, ...copii);
+    a.addEventListener('click', () => {
+      const ale = toate().filter((n) => lot.ids.includes(n.id));
+      // Un `modificat` din viitor (alt dispozitiv, ceas greșit) nu trebuie să țină notița netrimisă
+      const cand = new Date(Math.max(Date.now(), ...ale.map((n) => Date.parse(n.modificat)))).toISOString();
+      if (!plecate.some((ids) => ids.join() === lot.ids.join())) plecate.push(lot.ids);
+      if (lista === 'inchisa') lista = 'noi';
+      eroare(marcheazaTrimise(lot.ids, cand) ? '' : `${NESALVAT} Notițele vor apărea în continuare ca netrimise.`);
+      setTimeout(arata); // după ce browserul a urmat legătura
+    });
+    return a;
+  }
+
+  function randLot(lot: Lot, trimis: boolean) {
+    const cheie = `lot-${lot.ids[0]}`;
+    const cuvant = trimis ? 'Trimite din nou' : 'Trimite';
+    const a = legatura(lot, 'nt-legatura', cheie, cuvant);
+    a.setAttribute('aria-label', `${cuvant}: ${lot.carte}`);
+    return h('div', { class: 'nt-lot' },
+      h('span', {}, lot.carte,
+        h('span', { class: 'nt-nota' },
+          [cate(lot.ids.length, 'o notiță', 'notițe'), trimis && 'trimis spre Obsidian', lot.preaLung && 'text foarte lung, vezi dacă ajunge întreg']
+            .filter(Boolean).join(', '))),
+      a);
+  }
+
+  function arataTrimiterea(note: Notita[]) {
+    const noi = note.filter((n) => !eTrimisa(n));
+    const loturiNoi = loturi(noi, LIMITA);
+    const text = `Trimite ${noi.length === 1 ? 'una nouă' : `${noi.length} noi`} în Obsidian`;
+
+    if (loturiNoi.length === 1) {
+      el('nt-trimite').replaceChildren(legatura(loturiNoi[0], 'nt-buton', 'trimite', iconita('send'), text));
+    } else if (noi.length) {
+      const b = buton('nt-buton', 'trimite', () => { lista = lista === 'noi' ? 'inchisa' : 'noi'; arata(); }, iconita('send'), text);
+      b.setAttribute('aria-expanded', String(lista === 'noi'));
+      el('nt-trimite').replaceChildren(b);
+    } else {
+      el('nt-trimite').replaceChildren(h('p', { class: 'nt-stare', role: 'status', tabindex: '-1', 'data-cheie': 'trimite' }, 'Toate au fost trimise spre Obsidian'));
+    }
+
+    const copii: Node[] = [];
+    if (noi.some((n) => n.trimis)) copii.push(h('p', { class: 'nt-nota nt-schimbate' }, 'Ce ai schimbat după trimitere se adaugă încă o dată în Obsidian.'));
+    if (lista === 'toate') {
+      copii.push(...loturi(note, LIMITA).map((l) => randLot(l, l.ids.every((id) => !noi.some((n) => n.id === id)))));
+    } else if (lista === 'noi') {
+      const trimise = plecate.flatMap((ids) => loturi(note.filter((n) => ids.includes(n.id) && eTrimisa(n)), LIMITA));
+      const ordine = new Map(note.map((n, i) => [n.id, i]));
+      // Cu o singură trimitere rămasă, o face butonul de sus
+      const randuri = [
+        ...trimise.map((lot) => ({ lot, trimis: true })),
+        ...(loturiNoi.length > 1 || trimise.length ? loturiNoi : []).map((lot) => ({ lot, trimis: false })),
+      ]
+        .sort((a, b) => ordine.get(a.lot.ids[0])! - ordine.get(b.lot.ids[0])!)
+        .map(({ lot, trimis }) => randLot(lot, trimis));
+      if (randuri.length && noi.length) copii.push(h('p', { class: 'nt-nota' }, 'Pe rând: fiecare apăsare deschide Obsidian cu o parte din notițe.'));
+      copii.push(...randuri);
+    }
+    if (lista !== 'inchisa' && note.some(eTrimisa)) {
+      copii.push(h('p', { class: 'nt-nota' }, 'De aici nu se vede dacă textul a ajuns în Obsidian. Dacă lipsește, trimite-l din nou; ce ajunsese deja va apărea de două ori.'));
+    }
+    if (note.some(eTrimisa) && lista !== 'toate') {
+      copii.push(buton('nt-legatura', 'toate', () => { lista = 'toate'; arata(); el('nt-loturi').querySelector<HTMLElement>('a')?.focus(); }, 'Trimite din nou'));
+    } else if (lista === 'toate') {
+      copii.push(buton('nt-legatura', 'toate', () => { lista = 'inchisa'; arata(); }, 'Închide lista'));
+    }
+    el('nt-loturi').replaceChildren(...copii);
+
+    const mostra = noi[0] ?? note[0];
+    if (mostra) {
+      el('nt-fisier').textContent = `Biblia/${trimiterea(mostra).carte}.md`;
+      el('nt-mostra').textContent = `\n\n${intrareMarkdown(mostra)}`;
+    }
+  }
+
+  // ── Lista ──
+
+  function rand(n: Notita, azi: string): HTMLElement {
+    const { nume, href } = trimiterea(n);
+    if (sterse.has(n.id)) {
+      return h('li', { 'data-id': n.id }, h('div', { class: 'nt-stearsa' },
+        h('span', { class: 'nt-nota', role: 'status' }, `${nume}, ștearsă`),
+        buton('nt-legatura', `refa-${n.id}`, () => {
+          if (!refa(n.id)) return eroare(NESALVAT);
+          sterse.delete(n.id);
+          eroare();
+          arata();
+          focus(`sterge-${n.id}`);
+        }, 'Anulează')));
+    }
+    const verset = h('a', { class: 'nt-verset', href },
+      h('span', { class: 'nt-cap' }, h('b', {}, nume), h('time', { datetime: n.creat }, ziua(new Date(n.creat).toLocaleDateString('sv'), azi))),
+      h('span', { class: 'nt-citat' }, h('span', { class: 'evidentiat' }, n.text)));
+
+    if (editata?.nota.id === n.id) {
+      return h('li', { 'data-id': n.id }, verset, editata.caseta, h('div', { class: 'nt-fapte' },
+        buton('nt-legatura font-semibold', `salveaza-${n.id}`, salveaza, 'Salvează'),
+        buton('nt-legatura', `renunta-${n.id}`, inchideEditarea, 'Renunță')));
+    }
+    if (n.nota) verset.append(h('span', { class: 'nt-scris' }, iconita('edit_note'), h('span', {}, n.nota)));
+    const modificaB = buton('nt-legatura', `modifica-${n.id}`, () => editeaza(n), n.nota ? 'Modifică' : 'Scrie o notiță');
+    modificaB.setAttribute('aria-label', `${n.nota ? 'Modifică notița' : 'Scrie o notiță'}: ${nume}`);
+    const stergeB = buton('nt-legatura', `sterge-${n.id}`, () => {
+      if (!sterge(n.id)) return eroare(NESALVAT);
+      sterse.set(n.id, n);
+      eroare();
+      arata();
+      focus(`refa-${n.id}`);
+    }, 'Șterge');
+    stergeB.setAttribute('aria-label', `Șterge: ${nume}`);
+    return h('li', { 'data-id': n.id }, verset, h('div', { class: 'nt-fapte' }, modificaB, stergeB));
+  }
+
+  const nesalvat = () => !!editata && editata.caseta.value.trim() !== (editata.nota.nota ?? '');
+
+  function editeaza(n: Notita) {
+    if (nesalvat()) {
+      eroare('Salvează întâi notița începută, sau renunță la ea.');
+      editata!.caseta.focus();
+      return;
+    }
+    const caseta = h('textarea', { class: 'nt-editor', rows: '4', 'aria-label': `Notița ta la ${trimiterea(n).nume}` }) as HTMLTextAreaElement;
+    caseta.value = n.nota ?? '';
+    caseta.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !nesalvat()) inchideEditarea();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) salveaza();
+    });
+    editata = { nota: n, caseta };
+    eroare();
+    arata();
+    caseta.focus();
+  }
+  function salveaza() {
+    const { nota: { id }, caseta } = editata!;
+    // Ștearsă între timp în altă filă: ce ai scris acum are întâietate
+    if (!modifica(id, { nota: caseta.value }) && !(refa(id) && modifica(id, { nota: caseta.value }))) return eroare(NESALVAT);
+    inchideEditarea();
+  }
+  function inchideEditarea() {
+    const id = editata!.nota.id;
+    editata = null;
+    eroare();
+    arata();
+    focus(`modifica-${id}`);
+  }
+
+  function arata() {
+    const stare = stareaMemoriei();
+    const note = toate();
+    for (const n of note) sterse.delete(n.id); // refăcută din altă filă
+    const deAratat = [...note, ...sterse.values()];
+    if (editata && !deAratat.some((n) => n.id === editata!.nota.id)) deAratat.push(editata.nota);
+
+    el('nt-blocat').hidden = stare !== 'blocata';
+    el('nt-stricat').hidden = stare !== 'stricata';
+    el('nt-gol').hidden = stare !== 'buna' || deAratat.length > 0;
+    el('nt').hidden = !deAratat.length;
+    if (!deAratat.length) return;
+
+    const activ = document.activeElement as HTMLElement | null;
+    const cheie = activ?.dataset.cheie;
+
+    el('nt-trimite').hidden = el('nt-loturi').hidden = el('nt-export').hidden = el('nt-obsidian').hidden = !note.length;
+    arataTrimiterea(note);
+
+    const cuNota = note.filter((n) => n.nota);
+    el('nt-filtre').replaceChildren(...([['Toate', note.length, false], ['Cu notiță', cuNota.length, true]] as const).map(([nume, cat, f]) => {
+      const b = buton('', `filtru-${f}`, () => { doarCuNota = f; arata(); }, `${nume} ${cat}`);
+      b.setAttribute('aria-pressed', String(doarCuNota === f));
+      return b;
+    }));
+
+    const azi = new Date().toLocaleDateString('sv');
+    const randuri = deAratat
+      .filter((n) => !doarCuNota || n.nota || n.id === editata?.nota.id)
+      .sort((a, b) => Date.parse(b.creat) - Date.parse(a.creat));
+    el('nt-lista').replaceChildren(...(randuri.length
+      ? randuri.map((n) => rand(n, azi))
+      : [h('li', { class: 'nt-nota pb-4' }, 'Nicio evidențiere cu notiță.')]));
+
+    if (activ && document.activeElement !== activ) {
+      if (activ.isConnected) activ.focus(); // caseta de scris, mutată în lista nouă
+      else if (cheie) focus(cheie);
+    }
+  }
+
+  // ── Exportul ──
+
+  el('nt-export').addEventListener('click', async () => {
+    const nume = `notite-biblia-${new Date().toLocaleDateString('sv')}.md`;
+    const fisier = new File([totMarkdown(toate())], nume, { type: 'text/markdown' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [fisier] })) {
+      try {
+        await navigator.share({ files: [fisier] });
+        return;
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return; // ai închis lista de aplicații
+        // Unele browsere nu dau mai departe fișiere .md: rămâne descărcarea
+      }
+    }
+    const url = URL.createObjectURL(fisier);
+    h('a', { href: url, download: nume }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
+
+  // Schimbări din altă filă, sau înapoi din capitol
+  window.addEventListener('notite-schimbate', () => setTimeout(arata));
+  window.addEventListener('storage', (e) => { if (e.key === 'notite' || e.key === null) arata(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) arata(); });
+  window.addEventListener('beforeunload', (e) => { if (nesalvat()) e.preventDefault(); });
+  arata();
+</script>

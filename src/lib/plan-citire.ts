@@ -31,6 +31,8 @@ export interface TintaCalculata {
   capitolePeZi: number;
   atinsa: boolean;
   trecuta: boolean;
+  /** E ziua țintei și a citit deja azi: `minutePeZi` e tot ce a mai rămas, de citit chiar azi. */
+  doarAzi: boolean;
 }
 
 export interface Calcul {
@@ -44,6 +46,8 @@ export interface Calcul {
   procent: number;
   /** Minute pe zi, nerotunjit; null cât nu e nicio zi de socotit. */
   ritm: number | null;
+  /** Câte zile intră în medie: cel mult 14, mai puține în primele două săptămâni. */
+  zileRitm: number;
   /** Când termină în ritmul acesta; dacă a terminat deja, ziua în care a terminat. */
   dataFinal: string | null;
   tinte: TintaCalculata[];
@@ -96,7 +100,7 @@ export function calculeaza(
 
   // Ritmul: dacă azi n-a citit încă, fereastra se încheie ieri
   const capat = cititAzi ? acum : acum - 1;
-  const zileRitm = Math.min(FEREASTRA, capat - start + 1);
+  const zileRitm = Math.max(0, Math.min(FEREASTRA, capat - start + 1));
   let ritm: number | null = null;
   if (zileRitm > 0) {
     let suma = 0;
@@ -122,10 +126,10 @@ export function calculeaza(
     const trecuta = azi > t.data;
     // Același lucru cu „minutele cerute <= ritm”, dar nu poate contrazice data arătată
     const atinsa = dataFinal !== null && dataFinal <= t.data;
-    if (terminat || trecuta) return { ...t, minutePeZi: 0, capitolePeZi: 0, atinsa, trecuta };
+    if (terminat || trecuta) return { ...t, minutePeZi: 0, capitolePeZi: 0, atinsa, trecuta, doarAzi: false };
     // Chiar în ziua țintei, după ce a citit ceva, restul tot azi ar trebui citit: cel puțin o zi
     const zile = Math.max(1, nr(t.data) - primaZi + 1);
-    return { ...t, minutePeZi: cuvinteRamase / zile / CUVINTE_PE_MINUT, capitolePeZi: capitoleRamase / zile, atinsa, trecuta };
+    return { ...t, minutePeZi: cuvinteRamase / zile / CUVINTE_PE_MINUT, capitolePeZi: capitoleRamase / zile, atinsa, trecuta, doarAzi: primaZi > nr(t.data) };
   });
 
   let tintaUrmata: string | null = null;
@@ -149,6 +153,7 @@ export function calculeaza(
     cuvinteTotal,
     procent: cuvinteTotal ? (cuvinteCitite / cuvinteTotal) * 100 : 0,
     ritm,
+    zileRitm,
     dataFinal,
     tinte,
     tintaUrmata,

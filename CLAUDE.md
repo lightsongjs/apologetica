@@ -190,7 +190,7 @@ The site is a fully offline-capable PWA. Users can install it to their home scre
 The cache name in `public/sw.js` controls cache invalidation:
 
 ```js
-const CACHE_NAME = 'apologetica-v5';
+const CACHE_NAME = 'apologetica-v6';
 ```
 
 **Bump the version** (e.g., `v1` → `v2`) after major deploys (redesigns, structural changes). This wipes the old cache and re-downloads everything. For normal content updates (new pages, edited text), no version bump is needed — stale-while-revalidate handles it automatically.
