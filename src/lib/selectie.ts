@@ -6,6 +6,7 @@
  * tastatura funcționează direct pe element. Pozițiile se socotesc în textul versetului, fără
  * număr, deci nu depind de cum e tăiat textul în <mark>-uri.
  */
+import { ciornele, ciornePentru, ePeZi, incepe, type Baza, type CiornaCuCheie, type Scriere } from './ciorne';
 import { adauga, modifica, peCapitol, refa, sterge, toate, type Notita } from './notite';
 
 export interface Loc { v: number; o: number }
@@ -139,6 +140,27 @@ function rangePentru(continut: HTMLElement, { capitol, deLa, panaLa }: Omit<Pasa
 
 const pictat = new WeakMap<Element, string>();
 
+/** Un capăt al selecției. În verset e o poziție în text, care rămâne bună după pictare; în rest, nodul nu se schimbă. */
+type Capat = { verset: Element; o: number } | { nod: Node; o: number };
+function capat(nod: Node, offset: number): Capat {
+  const verset = (nod instanceof Element ? nod : nod.parentElement)?.closest('.verse');
+  if (!verset || nod.parentElement?.closest('sup')) return { nod, o: offset };
+  const pana = document.createRange();
+  pana.setStart(verset, 0);
+  pana.setEnd(nod, offset);
+  let o = 0;
+  for (const n of noduri(verset)) {
+    if (n.nod === pana.endContainer) o += pana.endOffset;
+    else if (pana.comparePoint(n.nod, n.nod.length) <= 0) o += n.nod.length;
+  }
+  return { verset, o };
+}
+function loculCapatului(c: Capat): [Node, number] {
+  if ('nod' in c) return [c.nod, c.o];
+  const n = noduri(c.verset).find(({ nod, o }) => c.o <= o + nod.length);
+  return n ? [n.nod, c.o - n.o] : [c.verset, 0];
+}
+
 /** Pune <mark>-urile unui capitol. Suprapunerile se taie în bucăți; fiecare știe toate id-urile ei. */
 function picteaza(capitol: Element, toateNotitele: Notita[]) {
   const cheie = cheia(capitol);
@@ -156,6 +178,8 @@ function picteaza(capitol: Element, toateNotitele: Notita[]) {
     .flatMap((n) => { const loc = gaseste(text, n); return loc ? [{ ...loc, id: n.id, lung: n.text.length, nota: !!n.nota }] : []; })
     .sort((x, y) => x.lung - y.lung); // cea mai scurtă e deasupra: ea se deschide la apăsare
   const vazute = new Set<string>();
+  // Inițiala mare plutește în afara <mark>-ului, deci se colorează separat
+  versete[0]?.closest('.versete')?.classList.toggle('initiala-evidentiata', locuri.some((l) => l.deLa.v === text[0].v && l.deLa.o === 0));
 
   versete.forEach((e, i) => {
     const v = text[i].v;
@@ -193,29 +217,7 @@ function picteaza(capitol: Element, toateNotitele: Notita[]) {
   });
 }
 
-/* ── Ciornele: ce ai scris și n-ai salvat ── */
-
-interface Ciorna extends Pasaj { id?: string; nota: string; ref: string; la: number }
-const CIORNE = 'notite-ciorne';
-const cheieCiorna = (p: Pasaj & { id?: string }) => p.id ?? `${p.capitol}:${p.deLa.v}.${p.deLa.o}-${p.panaLa.v}.${p.panaLa.o}`;
-
-function ciorne(): Record<string, Ciorna> {
-  try {
-    const c = JSON.parse(localStorage.getItem(CIORNE)!);
-    return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
-  } catch { return {}; }
-}
-function scrieCiorna(cheie: string, c: Ciorna | null): boolean {
-  const toateCiornele = ciorne();
-  if (!c && !(cheie in toateCiornele)) return true;
-  if (c) toateCiornele[cheie] = c;
-  else delete toateCiornele[cheie];
-  try {
-    if (Object.keys(toateCiornele).length) localStorage.setItem(CIORNE, JSON.stringify(toateCiornele));
-    else localStorage.removeItem(CIORNE);
-    return true;
-  } catch { return false; }
-}
+const cheiePasaj = (p: Pasaj) => `${p.capitol}:${p.deLa.v}.${p.deLa.o}-${p.panaLa.v}.${p.panaLa.o}`;
 
 async function copiaza(text: string): Promise<boolean> {
   try {
@@ -251,36 +253,53 @@ export function pregatesteSelectia(continut: HTMLElement) {
     el('sel-mesaj-actiune').textContent = eticheta;
     el('sel-mesaj-actiune').hidden = !actiune;
     mesajActiune = actiune;
-    mesajTimp = window.setTimeout(ascundeMesajul, actiune ? 8000 : 4000);
+    const expira = () => {
+      // Cât ești pe el, cu mouse-ul sau cu tastatura, mesajul așteaptă
+      if (el('sel-mesaj').matches(':hover, :focus-within')) mesajTimp = window.setTimeout(expira, 2000);
+      else ascundeMesajul();
+    };
+    mesajTimp = window.setTimeout(expira, actiune ? 8000 : 4000);
   }
   function ascundeMesajul() {
     clearTimeout(mesajTimp);
     el('sel-mesaj').hidden = true;
   }
-  el('sel-mesaj-actiune').addEventListener('click', () => { ascundeMesajul(); mesajActiune?.(); });
+  el('sel-mesaj-actiune').addEventListener('click', (e) => {
+    ascundeMesajul();
+    mesajActiune?.();
+    // De la tastatură, focusul trece pe butonul mesajului următor
+    if (!e.detail && !el('sel-mesaj-actiune').hidden) el('sel-mesaj-actiune').focus();
+  });
 
   /* Evidențierile din text */
   function picteazaTot() {
-    // Altă filă poate schimba notițele chiar când selectezi: selecția se pune la loc
+    // Altă filă poate schimba notițele chiar când selectezi: selecția se pune la loc, cu tot cu direcție
     const s = selectia();
-    const ales = s.rangeCount && !s.isCollapsed && !dialog.open ? pasajul(continut, s.getRangeAt(0)) : null;
+    const capete = s.anchorNode && s.focusNode && !s.isCollapsed && !dialog.open && seSelecteaza()
+      ? [capat(s.anchorNode, s.anchorOffset), capat(s.focusNode, s.focusOffset)] : null;
     const focus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('mark.evidentiat')?.dataset.ids;
     const note = toate();
     continut.querySelectorAll('.capitol').forEach((c) => picteaza(c, note));
-    if (ales && !ales.taiat) reselecteaza(ales);
+    if (capete) {
+      const [[a, ao], [b, bo]] = capete.map(loculCapatului);
+      // Un capitol nou, fără evidențieri, n-a atins selecția: nu se umblă la ea
+      if (a !== s.anchorNode || ao !== s.anchorOffset || b !== s.focusNode || bo !== s.focusOffset) s.setBaseAndExtent(a, ao, b, bo);
+    }
     if (focus) focalizeaza(focus.split(' ')[0]);
+    if (dialog.open) improspateaza();
   }
   const focalizeaza = (id: string) =>
     continut.querySelector<HTMLElement>(`mark[tabindex][data-ids~="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   function reselecteaza(p: Pasaj) {
     const range = rangePentru(continut, p);
     const s = selectia();
-    if (!range || (s.rangeCount && s.toString() === range.toString())) return;
+    if (!range) return;
     s.removeAllRanges();
     s.addRange(range);
   }
   window.addEventListener('notite-schimbate', picteazaTot);
   window.addEventListener('storage', (e) => { if (e.key === 'notite' || e.key === null) picteazaTot(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) picteazaTot(); });
   // Capitolele adăugate din mers
   new MutationObserver(picteazaTot).observe(continut, { childList: true });
   picteazaTot();
@@ -293,10 +312,10 @@ export function pregatesteSelectia(continut: HTMLElement) {
   let baraApasata = -Infinity;
   let cuDegetul = matchMedia('(pointer: coarse)').matches;
 
-  const seSelecteaza = () => {
+  function seSelecteaza() {
     const s = selectia();
     return s.rangeCount > 0 && !s.isCollapsed && s.getRangeAt(0).intersectsNode(continut) && !dialog.open;
-  };
+  }
   const pauza = () => html.classList.toggle('selectie', dialog.open || !bara.hidden || seSelecteaza());
 
   function ascundeBara() {
@@ -319,7 +338,7 @@ export function pregatesteSelectia(continut: HTMLElement) {
     const p = pasajul(continut, selectia().getRangeAt(0));
     if (!p) return ascundeBara();
     const { taiat, ...pasaj } = p;
-    const altul = !ales || cheieCiorna(ales) !== cheieCiorna(pasaj);
+    const altul = !ales || cheiePasaj(ales) !== cheiePasaj(pasaj);
     ales = pasaj;
     rangeAles = rangePentru(continut, pasaj);
     if (altul) el('sel-copiaza-text').textContent = 'Copiază';
@@ -413,8 +432,6 @@ export function pregatesteSelectia(continut: HTMLElement) {
   const existenta = (p: Pasaj) => peCapitol(p.capitol).find((n) =>
     n.deLa.v === p.deLa.v && n.deLa.o === p.deLa.o && n.panaLa.v === p.panaLa.v && n.panaLa.o === p.panaLa.o);
   const gataSelectia = () => { selectia().removeAllRanges(); ascundeBara(); };
-  const salvat = (n: Notita) => mesaj('Salvat în Notițe', 'Anulează', () => { if (!sterge(n.id)) mesaj(NESALVAT); });
-
   bara.addEventListener('click', async (e) => {
     const ce = (e.target as Element).closest<HTMLElement>('[data-sel]')?.dataset.sel;
     if (!ce || !ales) return;
@@ -428,36 +445,59 @@ export function pregatesteSelectia(continut: HTMLElement) {
       const n = adauga(p);
       if (!n) return mesaj(NESALVAT);
       gataSelectia();
-      salvat(n);
+      focalizeaza(n.id);
+      salvat(n.id, p, '', null);
     } else {
       const n = existenta(p);
       gataSelectia();
-      deschide(n ?? p, true);
+      deschide(n ? [n] : [p], true);
     }
   });
 
   /* Caseta de notiță */
-  let deschisa: (Pasaj & { id?: string }) | null = null;
-  let initiala = '';
+  let deschisa: Baza | null = null;
+  let vecine: Baza[] = []; // evidențierile suprapuse din locul apăsat; una acoperită cu totul nu se poate apăsa altfel
+  let initiala = ''; // ce e salvat
+  let scriere: Scriere;
+  let oferta: CiornaCuCheie | undefined;
   let ref = '';
+  let pastrata = true; // ce ai scris e și pe disc, nu doar pe ecran
 
-  const schimbat = () => camp.value !== initiala;
-  const eticheta = () => { el('nota-renunta').textContent = deschisa?.id && !schimbat() ? 'Închide' : 'Renunță'; };
+  const vie = (id?: string) => (id ? toate().find((n) => n.id === id) : undefined);
+  const schimbat = () => camp.value.trim() !== initiala;
+  const taie = (text: string, cat = 60) => (text.length > cat ? `${text.slice(0, cat).trimEnd()}…` : text);
+  function eticheta() {
+    el('nota-renunta').textContent = deschisa?.id && !schimbat() ? 'Închide' : 'Renunță';
+    el('nota-sterge').textContent = initiala || camp.value.trim() ? 'Șterge evidențierea și notița' : 'Șterge evidențierea';
+  }
 
-  function deschide(p: Pasaj & { id?: string; nota?: string }, scrie: boolean, text?: string, refStiut?: string) {
-    if (dialog.open) return;
+  /** `pasaje`: cel de deschis, apoi cele suprapuse cu el */
+  function deschide(pasaje: Baza[], scrie: boolean, reluata?: Partial<CiornaCuCheie> & { nota: string }) {
+    const [p] = vecine = pasaje;
     ascundeMesajul();
-    deschisa = { id: p.id, capitol: p.capitol, deLa: p.deLa, panaLa: p.panaLa, text: p.text };
-    ref = refStiut ?? trimitere(numeCarte, p);
-    initiala = p.nota ?? '';
-    camp.value = text ?? ciorne()[cheieCiorna(deschisa)]?.nota ?? initiala;
+    const n = vie(p.id); // ștearsă între timp: ce scrii devine notiță nouă
+    deschisa = { ...(n && { id: n.id }), capitol: p.capitol, deLa: p.deLa, panaLa: p.panaLa, text: p.text };
+    ref = trimitere(numeCarte, p);
+    initiala = n?.nota ?? '';
+    // Ciorna se pune singură în casetă doar dacă notița n-a fost schimbată de atunci; altfel se oferă
+    const ale = ciornePentru(deschisa, toate());
+    reluata ??= ale.find((c) => ePeZi(c, initiala));
+    scriere = incepe(deschisa, ref, reluata ? reluata.dinainte ?? '' : initiala, reluata);
+    oferta = ale.find((c) => c.cheie !== scriere.cheie && c.nota.trim() !== initiala);
+    camp.value = reluata?.nota ?? initiala;
     el('nota-titlu').textContent = ref;
     el('nota-citat').textContent = `„${p.text}”`;
     el('nota-citat').scrollTop = 0;
     el('nota-eroare').textContent = '';
-    el('nota-sterge').hidden = !p.id;
+    el('nota-ciorna').hidden = !oferta;
+    if (oferta) el('nota-ciorna-text').textContent = `Ai aici și o ciornă nesalvată: „${taie(oferta.nota)}”`;
+    el('nota-schimbata').hidden = ePeZi(scriere, initiala) || !initiala;
+    el('nota-sterge').hidden = !n;
+    el('nota-alta').hidden = pasaje.length < 2;
+    if (pasaje.length > 1) el('nota-alta').textContent = `Altă evidențiere de aici: ${trimitere(numeCarte, pasaje[1])}, „${taie(pasaje[1].text, 30)}”`;
     eticheta();
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+    pastreaza();
     incape();
     pauza();
     // La o evidențiere deschisă doar ca s-o vezi, tastatura telefonului nu sare
@@ -465,30 +505,52 @@ export function pregatesteSelectia(continut: HTMLElement) {
     else el('nota-titlu').focus();
   }
 
-  function inchide() {
-    const id = deschisa?.id;
+  /** Notița deschisă s-a schimbat în altă filă sau pe alt dispozitiv */
+  function improspateaza() {
+    const n = vie(deschisa?.id);
+    if (!n || (n.nota ?? '') === initiala) return;
+    if (schimbat()) { el('nota-schimbata').hidden = false; return; }
+    initiala = camp.value = n.nota ?? '';
+    scriere = incepe(deschisa!, ref, initiala);
+    eticheta();
+  }
+
+  /** Ține ciorna la zi. false dacă nu încape pe disc, adică textul e doar pe ecran. */
+  function pastreaza(): boolean {
+    if (schimbat()) pastrata = scriere.scrie(camp.value);
+    else { scriere.gata(); pastrata = true; }
+    if (!pastrata) el('nota-eroare').textContent = 'Memoria browserului e plină sau blocată. Dacă închizi, textul se pierde: copiază-l întâi în altă parte.';
+    else if (el('nota-eroare').textContent) el('nota-eroare').textContent = '';
+    return pastrata;
+  }
+
+  function inchide(focus = deschisa?.id) {
     deschisa = null;
     dialog.close();
     pauza();
-    if (id) focalizeaza(id);
+    if (focus) focalizeaza(focus);
   }
 
   /** Închidere fără salvare. `renunta` = ai apăsat butonul, deci ciorna nu se mai păstrează pe disc. */
   function lasa(renunta: boolean) {
     if (!deschisa) return;
-    const p = { ...deschisa, nota: initiala };
-    const [text, nescris, r] = [camp.value, !schimbat(), ref];
-    const pastrata = scrieCiorna(cheieCiorna(p), renunta || nescris ? null : { ...deschisa, nota: text, ref: r, la: Date.now() });
+    const nescris = !schimbat();
+    if (!renunta && !pastreaza()) {
+      if (!dialog.open) dialog.showModal(); // închisă din greșeală: textul nu e nicăieri altundeva
+      return;
+    }
+    const [p, c] = [vecine, scriere.ciorna(camp.value)];
+    if (renunta) scriere.gata();
+    const { id } = deschisa;
     inchide();
-    if (nescris) { if (!p.id) reselecteaza(p); return; }
-    mesaj(renunta ? 'Notița nu s-a salvat' : pastrata ? 'Notița a rămas ciornă' : 'Notița nu e salvată', 'Continuă', () => deschide(p, true, text, r));
+    if (nescris) { if (!id) reselecteaza(c); return; }
+    mesaj(renunta ? 'Notița nu s-a salvat' : 'Notița a rămas ciornă', 'Continuă', () => deschide(p, true, renunta ? c : ciornele().find((x) => x.cheie === c.cheie)));
   }
 
-  camp.addEventListener('input', () => {
-    if (!deschisa) return;
-    eticheta();
-    scrieCiorna(cheieCiorna(deschisa), schimbat() ? { ...deschisa, nota: camp.value, ref, la: Date.now() } : null);
-  });
+  camp.addEventListener('input', () => { if (deschisa) { eticheta(); pastreaza(); } });
+  window.addEventListener('beforeunload', (e) => { if (deschisa && !pastrata) e.preventDefault(); });
+  el('nota-ciorna-da').addEventListener('click', () => { if (oferta && pastreaza()) deschide(vecine, true, oferta); });
+  el('nota-alta').addEventListener('click', () => { if (pastreaza()) deschide([...vecine.slice(1), vecine[0]], false); });
   el('nota-renunta').addEventListener('click', () => lasa(true));
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); lasa(false); }); // butonul Înapoi de pe Android
   dialog.addEventListener('close', () => { if (deschisa) lasa(false); });
@@ -505,35 +567,60 @@ export function pregatesteSelectia(continut: HTMLElement) {
 
   function salveaza() {
     if (!deschisa) return;
-    const { id, ...p } = deschisa;
-    const nota = camp.value.trim() ? camp.value : '';
-    const veche = initiala;
-    const exista = !!id && toate().some((n) => n.id === id && !n.sters);
+    const nota = camp.value.trim();
+    const p = deschisa;
+    if (p.id && !schimbat()) { scriere.gata(); inchide(); return; } // nimic de scris: poate altă filă a salvat ceva nou
+    const veche = vie(p.id);
     let noua: Notita | null = null;
     // Ștearsă între timp în altă filă: ce ai scris se salvează ca notiță nouă
-    const reusit = exista ? modifica(id!, { nota }) : !!(noua = adauga({ ...p, ...(nota ? { nota } : {}) }));
+    const reusit = veche ? modifica(veche.id, { nota }, scriere.dinainte) : !!(noua = adauga({ ...p, nota }));
     if (!reusit) {
       el('nota-eroare').textContent = `${NESALVAT} Textul a rămas aici.`;
       return;
     }
-    scrieCiorna(cheieCiorna(deschisa), null);
-    inchide();
-    if (noua) salvat(noua);
-    else if (nota !== veche) mesaj('Notiță salvată', 'Anulează', () => { if (!modifica(id!, { nota: veche })) mesaj(NESALVAT); });
+    scriere.gata();
+    inchide(noua?.id ?? p.id);
+    if (reusit === 'amandoua') mesaj('Notița fusese schimbată între timp în altă parte. Ambele texte sunt în Notițe.', 'Vezi', laNotite);
+    else if (reusit === 'ramasa') mesaj('Notița fusese schimbată între timp în altă parte și a rămas cum e acum.');
+    else if (noua) salvat(noua.id, p, nota, null);
+    else salvat(veche!.id, p, nota, veche!.nota ?? '');
   }
   el('nota-form').addEventListener('submit', (e) => { e.preventDefault(); salveaza(); });
+  const laNotite = () => { location.href = '/biblia/notite/'; };
 
-  el('nota-sterge').addEventListener('click', () => {
-    const id = deschisa?.id;
-    if (!id) return;
-    if (!sterge(id)) { el('nota-eroare').textContent = 'Nu s-a putut șterge: memoria browserului e plină sau blocată.'; return; }
-    const ciorna = ciorne()[id];
-    scrieCiorna(id, null);
-    inchide();
-    mesaj('Evidențiere ștearsă', 'Anulează', () => {
-      if (!refa(id)) mesaj(NESALVAT);
-      else if (ciorna) scrieCiorna(id, ciorna);
+  /** `veche` = ce era înainte; null dacă evidențierea e nouă. Anularea nu pierde textul: îl lasă ciornă. */
+  function salvat(id: string, p: Baza, nota: string, veche: string | null) {
+    mesaj(veche === null ? 'Salvat în Notițe' : 'Notiță salvată', 'Anulează', () => {
+      const n = vie(id);
+      if (!n) return;
+      if ((n.nota ?? '') !== nota) return mesaj('Notița s-a schimbat între timp și a rămas cum e acum.');
+      const baza = { ...p, id: veche === null ? undefined : id };
+      const s = incepe(baza, trimitere(numeCarte, p), veche ?? '');
+      if (nota && !s.scrie(nota)) return mesaj('Memoria browserului e plină. Notița a rămas salvată.');
+      if (!(veche === null ? sterge(id) : modifica(id, { nota: veche }))) { s.gata(); return mesaj(NESALVAT); }
+      if (nota) mesaj('Textul a rămas ciornă', 'Continuă', () => deschide([baza], true, s.ciorna(nota)));
     });
+  }
+
+  el('nota-sterge').addEventListener('click', (e) => {
+    const p = deschisa;
+    if (!p?.id) return;
+    const { id } = p;
+    if (vie(id) && !sterge(id)) { el('nota-eroare').textContent = 'Nu s-a putut șterge: memoria browserului e plină sau blocată.'; return; }
+    const [text, s, cuNota] = [schimbat() ? camp.value : '', scriere, !!(initiala || camp.value.trim())];
+    s.gata();
+    inchide();
+    mesaj(cuNota ? 'Evidențierea și notița au fost șterse' : 'Evidențiere ștearsă', 'Anulează', () => {
+      if (!refa(id)) return mesaj(NESALVAT);
+      if (text) s.scrie(text);
+      focalizeaza(id);
+    });
+    // Marcajul nu mai există. De la tastatură, focusul merge la „Anulează”; altfel, la verset.
+    if (!e.detail) el('sel-mesaj-actiune').focus();
+    else {
+      const verset = [...continut.querySelectorAll('.capitol')].find((c) => cheia(c) === p.capitol)?.querySelector<HTMLElement>(`.verse[data-v="${p.deLa.v}"]`);
+      if (verset) { verset.tabIndex = -1; verset.focus({ preventScroll: true }); }
+    }
   });
 
   // Caseta stă în partea de ecran pe care tastatura n-o acoperă
@@ -548,9 +635,8 @@ export function pregatesteSelectia(continut: HTMLElement) {
 
   /* Apăsarea pe o evidențiere */
   function deschideMarcajul(m: HTMLElement) {
-    const id = m.dataset.ids!.split(' ')[0];
-    const n = toate().find((x) => x.id === id);
-    if (n) deschide(n, false);
+    const note = m.dataset.ids!.split(' ').flatMap((id) => vie(id) ?? []);
+    if (note.length) deschide(note, false);
   }
   continut.addEventListener('click', (e) => {
     const m = (e.target as Element).closest<HTMLElement>('mark.evidentiat');
@@ -562,16 +648,18 @@ export function pregatesteSelectia(continut: HTMLElement) {
     if (m && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); deschideMarcajul(m); }
   });
 
-  // O notiță începută și nesalvată (aplicația s-a închis): o dată pe sesiune se oferă din nou
-  const ramasa = Object.values(ciorne()).sort((a, b) => b.la - a.la)[0];
-  if (ramasa) {
+  // Ce a rămas nesalvat (aplicația s-a închis): o dată pe sesiune se oferă din nou; toate stau în Notițe
+  const ramase = ciornele();
+  if (ramase.length) {
+    const [c] = ramase;
     try {
-      if (sessionStorage.getItem('ciorna-vazuta') !== String(ramasa.la)) {
-        sessionStorage.setItem('ciorna-vazuta', String(ramasa.la));
-        const n = ramasa.id ? toate().find((x) => x.id === ramasa.id && !x.sters) : undefined;
-        mesaj(`Notiță nesalvată la ${ramasa.ref}`, 'Continuă', () => {
-          if (!n && ramasa.id) scrieCiorna(ramasa.id, null); // evidențierea ei nu mai există: devine notiță nouă
-          deschide({ ...ramasa, id: n?.id, nota: n?.nota }, true, ramasa.nota, ramasa.ref);
+      if (sessionStorage.getItem('ciorna-vazuta') !== String(c.la)) {
+        sessionStorage.setItem('ciorna-vazuta', String(c.la));
+        if (ramase.length > 1) mesaj(`Ai ${ramase.length} notițe nesalvate`, 'Vezi', laNotite);
+        else mesaj(`Notiță nesalvată la ${c.ref}`, 'Continuă', () => {
+          const acum = ciornele().find((x) => x.cheie === c.cheie);
+          if (acum) deschide([acum], true, acum);
+          else mesaj('Ciorna a fost deja salvată sau ștearsă.');
         });
       }
     } catch { /* memorie blocată */ }

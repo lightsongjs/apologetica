@@ -1,4 +1,5 @@
 /** Notițele ca Markdown și ca legături obsidian://. Funcții pure: nu ating memoria sau pagina. */
+import type { Ciorna } from './ciorne';
 import { CARTI, type Notita } from './notite';
 
 /**
@@ -17,7 +18,7 @@ export interface Lot {
 }
 
 /** „Leviticul 19:34”, „Psalmul 50:3–5” și legătura spre verset */
-export function trimiterea(n: Notita) {
+export function trimiterea(n: Pick<Notita, 'capitol' | 'deLa' | 'panaLa'>) {
   const [slug, capitol] = n.capitol.split('/');
   const c = CARTI.find((x) => x.slug === slug);
   const carte = c?.name_ro ?? slug;
@@ -37,13 +38,20 @@ const linii = (text: string) => text.replace(/\r\n?|[\u2028\u2029]/g, '\n').trim
 /**
  * Notița rămâne cum ai scris-o (și cu **bold**, #etichete sau [[legături]]). Se neutralizează
  * doar ce ar strica restul fișierului: titluri, linii despărțitoare, blocuri de cod,
- * comentarii, formule și HTML rămase deschise.
+ * comentarii, formule și HTML rămase deschise. Listele din liste își păstrează treptele.
  */
 export function notaMarkdown(nota: string): string {
+  let inLista = false;
+  let dupaGol = true;
   return linii(nota)
+    .map((l) => {
+      if (/^\s*(?:[-*+]|\d+[.)])\s/.test(l)) inLista ||= !/^(?: {4}|\s*\t)/.test(l);
+      else if (dupaGol && /^\S/.test(l)) inLista = false;
+      dupaGol = !l.trim();
+      return inLista ? l : l.replace(/^(?: {4,}|\s*\t\s*)/, ''); // altfel devine bloc de cod
+    })
     .map((l) => l
       .trimEnd()
-      .replace(/^(?: {4,}|\s*\t\s*)/, '') // altfel devine bloc de cod
       .replace(/^(\s*)(#{1,6})(?=\s|$)/, '$1\\$2')
       .replace(/^(\s*)(?=(?:=+|-+|(?:[-*_]\s*){3,})$)/, '$1\\')
       .replace(/`{3,}|~{3,}|%{2,}|\${2,}/g, (s) => s.replace(/./g, '\\$&'))
@@ -70,8 +78,17 @@ export function intrareMarkdown(n: Notita): string {
     .join('\n\n') + '\n';
 }
 
-/** Tot, într-un singur fișier */
-export const totMarkdown = (note: Notita[]) => `# Notițe din Biblie\n\n${note.map(intrareMarkdown).join('\n')}`;
+const ciornaMarkdown = (c: Ciorna) =>
+  [`## ${trimiterea(c).nume} (ciornă nesalvată)`, citatMarkdown(c.text), notaMarkdown(c.nota), dataLunga(new Date(c.la).toISOString())]
+    .filter(Boolean)
+    .join('\n\n') + '\n';
+
+/** Tot, într-un singur fișier; ciornele și ce nu s-a putut citi vin la sfârșit, fiecare sub titlul ei */
+export const totMarkdown = (note: Notita[], ciorne: Ciorna[] = [], necitite: string[] = []) => [
+  `# Notițe din Biblie\n\n${note.map(intrareMarkdown).join('\n')}`,
+  ciorne.length && `# Ciorne nesalvate\n\n${ciorne.map(ciornaMarkdown).join('\n')}`,
+  necitite.length && `# Ce nu s-a putut citi\n\n${necitite.map((t) => `~~~~~~~~\n${t}\n~~~~~~~~\n`).join('\n')}`,
+].filter(Boolean).join('\n');
 
 /**
  * Adaugă la sfârșitul notei „Biblia/<carte>”, în seiful deschis ultima oară. Fără „.md”, ca în

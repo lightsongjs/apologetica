@@ -307,7 +307,9 @@ input[type="search"]::-webkit-search-decoration {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.dark .evidentiat { background: color-mix(in srgb, var(--color-aur) 34%, transparent); }
+.versete.initiala-evidentiata::first-letter { background: color-mix(in srgb, var(--color-aur) 48%, transparent); }
+.dark .evidentiat, .dark .versete.initiala-evidentiata::first-letter { background: color-mix(in srgb, var(--color-aur) 34%, transparent); }
+.verse[tabindex="-1"]:focus { outline: none; }
 /* Selecția: fără asta, în modul întunecat unele telefoane scriu cu negru pe albastru închis */
 .capitol ::selection { background: color-mix(in srgb, var(--color-primary) 35%, var(--color-bg)); color: var(--color-on-surface); }
 /* Semnul notiței e desenat, nu scris: nu intră în text, la copiere sau în selecție */
@@ -443,7 +445,10 @@ input[type="search"]::-webkit-search-decoration {
 .nota-butoane { display: flex; gap: 0.625rem; margin-top: 0.875rem; }
 .nota-butoane button { flex: 1; min-height: 3rem; border-radius: 0.5rem; background: var(--linie); cursor: pointer; }
 .nota-butoane button[type="submit"] { background: var(--color-primary); color: var(--color-surface); font-weight: 600; }
+#nota-ciorna, #nota-schimbata { margin-bottom: 0.625rem; font-size: 0.95rem; line-height: 1.45; overflow-wrap: anywhere; }
+#nota-schimbata { margin: 0.625rem 0 0; }
+#nota-ciorna button, #nota-alta { min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 #nota-sterge { min-height: 2.75rem; margin-top: 0.5rem; color: var(--rubrica); cursor: pointer; }
-#nota-sterge[hidden] { display: none; }
+#nota-sterge[hidden], #nota-alta[hidden] { display: none; }
 /* Tastatura deschisă pe un ecran mic: textul scris are întâietate */
 @media (max-height: 30rem) { .nota-panou blockquote { max-height: 3em; } }

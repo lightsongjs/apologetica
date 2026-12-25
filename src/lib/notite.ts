@@ -30,7 +30,7 @@ const CHEIE = 'notite';
 export const CARTI = [...BOOKS_METADATA.VT, ...BOOKS_METADATA.NT];
 const locCarte = new Map(CARTI.map((c, i) => [c.slug, i]));
 
-const ePozitie = (p: any) => Number.isInteger(p?.v) && Number.isInteger(p?.o);
+export const ePozitie = (p: any) => Number.isInteger(p?.v) && Number.isInteger(p?.o);
 const eData = (d: any) => typeof d === 'string' && !Number.isNaN(Date.parse(d));
 const eNotita = (n: any): n is Notita =>
   typeof n?.id === 'string' && /^[^/]+\/\d+$/.test(n.capitol) && ePozitie(n.deLa) && ePozitie(n.panaLa)
@@ -90,6 +90,20 @@ export function stareaMemoriei(): 'buna' | 'blocata' | 'stricata' {
   try { return citeste().stricat ? 'stricata' : 'buna'; } catch { return 'blocata'; }
 }
 
+/** Ce nu se mai poate citi, așa cum a rămas scris: înregistrări, sau tot ce s-a pus deoparte */
+export function necitite(): string[] {
+  try {
+    const { lista, brut, stricat } = citeste();
+    return [
+      ...(stricat ? [brut!] : []),
+      ...lista.filter((n) => !eNotita(n)).map((n) => JSON.stringify(n)),
+      ...Object.keys(localStorage).filter((k) => k.startsWith(`${CHEIE}-stricate-`)).sort().map((k) => localStorage.getItem(k)!),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 /** Notițele neșterse, în ordinea din Biblie */
 export function toate(): Notita[] {
   try {
@@ -104,31 +118,47 @@ export const peCapitol = (capitol: string): Notita[] => toate().filter((n) => n.
 /** Trimisă și neschimbată de atunci */
 export const eTrimisa = (n: Notita): boolean => !!n.trimis && Date.parse(n.trimis) >= Date.parse(n.modificat);
 
+// Nu crypto.randomUUID: lipsește pe http
+const idNou = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 /** null dacă nu s-a putut salva */
 export function adauga(date: Pick<Notita, 'capitol' | 'deLa' | 'panaLa' | 'text' | 'nota'>): Notita | null {
   const acum = new Date().toISOString();
-  // Nu crypto.randomUUID: lipsește pe http
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   const nota = date.nota?.trim();
   const n: Notita = {
-    id, capitol: date.capitol, deLa: { ...date.deLa }, panaLa: { ...date.panaLa }, text: date.text,
+    id: idNou(), capitol: date.capitol, deLa: { ...date.deLa }, panaLa: { ...date.panaLa }, text: date.text,
     ...(nota ? { nota } : {}), creat: acum, modificat: acum,
   };
   return eNotita(n) && scrie((lista) => { lista.push(n); return true; }) ? n : null;
 }
 
-/** O notiță goală lasă doar evidențierea. false dacă nu mai există sau nu s-a putut salva. */
-export function modifica(id: string, { nota }: { nota: string }): boolean {
+/**
+ * O notiță goală lasă doar evidențierea. false dacă nu mai există sau nu s-a putut salva.
+ * `dinainte` = textul de la care ai pornit. Dacă între timp l-a schimbat altă filă sau alt dispozitiv,
+ * acela rămâne ca notiță separată („amandoua”); dacă tu doar l-ai golit, rămâne el („ramasa”).
+ */
+export function modifica(id: string, { nota }: { nota: string }, dinainte?: string): boolean | 'amandoua' | 'ramasa' {
   const noua = nota.trim();
   const veche = toate().find((n) => n.id === id);
   if (veche && (veche.nota ?? '') === noua) return true;
-  return scrie((lista) => {
+  const altaDecat = (n: Notita) => dinainte !== undefined && !!n.nota && n.nota !== dinainte.trim();
+  if (veche && !noua && altaDecat(veche)) return 'ramasa';
+  let amandoua = false;
+  const scrisa = scrie((lista) => {
     const n = gaseste(lista, id);
     if (!n || n.sters) return false;
+    if (altaDecat(n)) {
+      const { trimis, ...alta } = n;
+      const copie: Notita = { ...alta, id: idNou(), modificat: dupa(n) };
+      if (eTrimisa(n)) copie.trimis = copie.modificat; // textul ei a plecat deja
+      lista.push(copie);
+      amandoua = true;
+    }
     if (noua) n.nota = noua; else delete n.nota;
     n.modificat = dupa(n);
     return true;
   });
+  return scrisa && amandoua ? 'amandoua' : scrisa;
 }
 
 export function sterge(id: string): boolean {
