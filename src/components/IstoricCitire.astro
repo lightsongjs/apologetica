@@ -51,7 +51,7 @@ const { maxim } = Astro.props;
 
 <script>
   import { calculeaza, START } from '../lib/plan-citire';
-  import { altaZi, dateDinPagina, minute, ritmAratat, ziua, type Intrare } from '../lib/citirea-ui';
+  import { altaZi, dateDinPagina, laSchimbare, minute, socoteste, ziua, type Intrare } from '../lib/citirea-ui';
 
   const radacina = document.querySelector<HTMLElement>('.istoric')!;
   const el = <T extends HTMLElement = HTMLElement>(s: string) => radacina.querySelector<T>(s)!;
@@ -63,13 +63,14 @@ const { maxim } = Astro.props;
   if (c) {
     const { carti, cuvinte } = dateDinPagina();
     const locul = new Map(carti.map((b, i) => [b.slug, i]));
-    const sterse: Intrare[] = []; // șterse cât e pagina deschisă, ca să se poată anula
+    let sterse: Intrare[] = []; // șterse cât e pagina deschisă, ca să se poată anula
     let deschisa = '';
+    let listaScrisa = '';
 
     const numele = (slug: string) => (slug === 'psalmi' ? 'Psalmul' : carti[locul.get(slug)!].nume);
 
     /** Capitolele la rând se strâng: Leviticul 17–19 */
-    function strange(randuri: Rand[]): string[] {
+    function strange(randuri: Rand[]): { text: string; multe: boolean }[] {
       const grupe: { carte: string; dela: number; panala: number }[] = [];
       for (const { carte, nr } of randuri) {
         const g = grupe.at(-1);
@@ -77,23 +78,28 @@ const { maxim } = Astro.props;
         else grupe.push({ carte, dela: nr, panala: nr });
       }
       return grupe.map((g) => (g.dela === g.panala
-        ? `${numele(g.carte)} ${g.dela}`
-        : `${g.carte === 'psalmi' ? 'Psalmii' : numele(g.carte)} ${g.dela}–${g.panala}`));
+        ? { text: `${numele(g.carte)} ${g.dela}`, multe: false }
+        : { text: `${g.carte === 'psalmi' ? 'Psalmii' : numele(g.carte)} ${g.dela}–${g.panala}`, multe: true }));
     }
 
     function arata() {
       const azi: string = c.azi();
       const jurnal: Intrare[] = c.jurnal();
-      const rez = calculeaza(jurnal, cuvinte, azi);
+      const rez = socoteste(jurnal, cuvinte, azi);
 
-      const maxMinute = Math.max(1, ...rez.zile.map((z) => z.minute));
-      el('.ist-grafic').hidden = !rez.inceput;
-      el('.ist-bare').innerHTML = rez.zile
-        .map((z) => `<span title="${ziua(z.data, azi)}: ${Math.round(z.minute)} min"><i ${z.minute ? '' : 'data-gol'} style="height:${z.minute ? Math.max(4, (z.minute / maxMinute) * 84) : 2}px"></i>${Number(z.data.slice(8))}</span>`)
+      // Barele arată chiar zilele din medie: până ieri, dacă azi n-a citit încă; dinainte de START, doar loc gol
+      const cititAzi = rez.zile.at(-1)!.capitole.length > 0;
+      const bare = cititAzi ? rez.zile : calculeaza(jurnal, cuvinte, altaZi(azi, -1)).zile;
+      const socotiteInMedie = bare.filter((z) => z.data >= START);
+      const maxMinute = Math.max(1, ...bare.map((z) => z.minute));
+      el('.ist-grafic').hidden = !rez.zileRitm;
+      el('.ist-grafic h2').textContent = rez.zileRitm < 14 ? `De pe ${ziua(START, azi)}` : cititAzi ? 'Ultimele 14 zile' : 'Ultimele 14 zile, până ieri';
+      el('.ist-bare').innerHTML = bare
+        .map((z) => z.data < START ? '<span></span>' : `<span title="${ziua(z.data, azi)}: ${Math.round(z.minute)} min"><i ${z.minute ? '' : 'data-gol'} style="height:${z.minute ? Math.max(4, (z.minute / maxMinute) * 84) : 2}px"></i>${Number(z.data.slice(8))}</span>`)
         .join('');
-      el('.ist-bare').setAttribute('aria-label', `Minute citite pe zi: ${rez.zile.map((z) => `${ziua(z.data, azi)}, ${Math.round(z.minute)}`).join('; ')}`);
+      el('.ist-bare').setAttribute('aria-label', `Minute citite pe zi: ${socotiteInMedie.map((z) => `${ziua(z.data, azi)}, ${Math.round(z.minute)}`).join('; ')}`);
       el('.ist-medie').textContent =
-        `${!rez.ritm ? '' : `În medie ${minute(ritmAratat(rez.ritm))} pe zi, cu tot cu zilele fără citire. `}Minutele sunt estimate după lungimea textului.`;
+        `${!rez.ritm ? '' : `În medie ${rez.ritm < 1 ? 'sub un minut' : minute(rez.ritm)} pe zi, cu tot cu zilele fără citire. `}Minutele sunt estimate după lungimea textului.`;
 
       const peZi = new Map<string, Rand[]>();
       const pune = (i: Intrare, stearsa?: boolean) => {
@@ -104,7 +110,10 @@ const { maxim } = Astro.props;
         const rand = { ...i, carte, nr: Number(nr), ordine: (carte === 'psalmi' ? 1e6 : loc * 1000) + Number(nr), stearsa };
         peZi.set(i.data, [...(peZi.get(i.data) ?? []), rand]);
       };
-      jurnal.forEach((i) => pune(i));
+      // Aceeași zi poate fi de două ori în jurnal (din două file), iar ce s-a șters aici poate fi marcat din nou în altă parte
+      const vii = new Map(jurnal.map((i) => [`${i.capitol}:${i.data}`, i]));
+      sterse = sterse.filter((i) => !vii.has(`${i.capitol}:${i.data}`));
+      vii.forEach((i) => pune(i));
       sterse.forEach((i) => pune(i, true));
 
       // Capitolele care se numără, zi cu zi, din aceeași socoteală ca țintele
@@ -119,7 +128,7 @@ const { maxim } = Astro.props;
       const toate = [...peZi.keys()].sort().reverse();
       const zile = toate.slice(0, maxim);
       let hotar = false;
-      el('.ist-zile').innerHTML = zile.map((data) => {
+      const lista = zile.map((data) => {
         const randuri = peZi.get(data)!.sort((a, b) => a.ordine - b.ordine);
         const inainte = data < START;
         const { minute: min = 0, capitole = [] } = socotite.get(data) ?? {};
@@ -129,9 +138,9 @@ const { maxim } = Astro.props;
         const psalmi = afara.filter((r) => r.carte === 'psalmi');
         const recitite = afara.filter((r) => r.carte !== 'psalmi');
         const linii = [
-          ...strange(bune).map((t) => `<p class="ist-rand">${t}</p>`),
-          ...strange(recitite).map((t) => `<p class="ist-rand" data-afara>${t}, recitit</p>`),
-          ...strange(psalmi).map((t) => `<p class="ist-rand" data-afara>${t}, în afara țintei</p>`),
+          ...strange(bune).map(({ text }) => `<p class="ist-rand">${text}</p>`),
+          ...strange(recitite).map(({ text, multe }) => `<p class="ist-rand" data-afara>${text}, ${multe ? 'recitite' : 'recitit'}</p>`),
+          ...strange(psalmi).map(({ text }) => `<p class="ist-rand" data-afara>${text}, în afara țintei</p>`),
         ];
         const deschide = deschisa === data;
         const nume = `${data === azi ? 'Azi, ' : ''}${ziua(data, azi, data !== azi)}`;
@@ -144,11 +153,13 @@ const { maxim } = Astro.props;
             : `<span class="ist-cap">${cap}</span>`}</h3>
           ${deschide
             ? randuri.map((r) => `<div class="ist-sterge" data-capitol="${r.capitol}">${r.stearsa
-                ? `<span class="ct-nota" role="status">${numele(r.carte)} ${r.nr}, șters</span><button type="button" data-fa="anuleaza">Anulează</button>`
+                ? `<span class="ct-nota" role="status">${numele(r.carte)} ${r.nr}, șters</span><button type="button" data-fa="anuleaza" aria-label="Anulează ștergerea: ${numele(r.carte)} ${r.nr}">Anulează</button>`
                 : `<span>${numele(r.carte)} ${r.nr}</span><button type="button" data-fa="sterge" aria-label="Șterge ${numele(r.carte)} ${r.nr}">Șterge</button>`}</div>`).join('')
             : linii.join('') || '<p class="ist-rand" data-afara>Nicio citire</p>'}
         </li>`;
       }).join('');
+      // Neschimbată, rămâne cum e: rescrisă, ar pierde focusul
+      if (lista !== listaScrisa) el('.ist-zile').innerHTML = listaScrisa = lista;
 
       const gol = el('.ist-gol');
       gol.hidden = peZi.size > 0;
@@ -188,12 +199,6 @@ const { maxim } = Astro.props;
     arata();
 
     // Înapoi din capitol, citit între timp în altă filă, sau lăsată deschisă peste noapte
-    const dinNou = () => document.dispatchEvent(new Event('citiri'));
-    window.addEventListener('pageshow', (e) => { if (e.persisted) dinNou(); });
-    window.addEventListener('storage', (e) => { if (e.key === 'jurnal') dinNou(); });
-    let zi = c.azi();
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && c.azi() !== zi) { zi = c.azi(); dinNou(); }
-    });
+    laSchimbare(() => document.dispatchEvent(new Event('citiri')));
   }
 </script>

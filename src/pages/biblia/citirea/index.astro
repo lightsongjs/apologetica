@@ -113,8 +113,8 @@ import { TINTE } from '../../../lib/plan-citire';
 </style>
 
 <script>
-  import { calculeaza, START } from '../../../lib/plan-citire';
-  import { cate, dateDinPagina, minute, minuteTinta, procente, ritmAratat, ziua, type Intrare } from '../../../lib/citirea-ui';
+  import { START } from '../../../lib/plan-citire';
+  import { cate, dateDinPagina, minute, minuteTinta, procente, socoteste, ziua, type Intrare } from '../../../lib/citirea-ui';
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const c = (window as any).__citite;
@@ -122,14 +122,15 @@ import { TINTE } from '../../../lib/plan-citire';
   if (c) {
     const { carti, cuvinte } = dateDinPagina();
     const cursor = el<HTMLInputElement>('ct-cursor');
+    let maxim = 60; // al cursorului; doar crește, ca să nu fugă de sub deget
     let incercat: number | undefined; // minutele puse din cursor, cât timp nu e ritmul real
 
     function arata() {
       const azi: string = c.azi();
       const jurnal: Intrare[] = c.jurnal();
-      const real = calculeaza(jurnal, cuvinte, azi);
-      const rez = incercat === undefined ? real : calculeaza(jurnal, cuvinte, azi, incercat);
-      const ritmReal = ritmAratat(real.ritm); // 0: încă n-are ritm
+      const real = socoteste(jurnal, cuvinte, azi);
+      const rez = incercat === undefined ? real : socoteste(jurnal, cuvinte, azi, incercat);
+      const ritmReal = real.ritm ?? 0; // 0: încă n-are ritm
       const inceputul = ziua(START, azi);
 
       // Capul paginii
@@ -156,14 +157,15 @@ import { TINTE } from '../../../lib/plan-citire';
 
       // Cursorul
       el('ct-ritm').hidden = real.terminat;
-      cursor.max = String(Math.max(60, Math.ceil(ritmReal / 10) * 10));
+      maxim = Math.max(maxim, Math.ceil(ritmReal / 10) * 10);
+      cursor.max = String(maxim);
       const pus = incercat ?? (ritmReal || 20);
       cursor.value = String(pus);
-      cursor.setAttribute('aria-valuetext', `${minute(pus)} pe zi`);
-      el('ct-minute').textContent = String(pus);
-      const zileRitm = Math.min(14, Math.round((Date.parse(azi) - Date.parse(START)) / 86_400_000) + 1);
+      cursor.setAttribute('aria-valuetext', `${pus < 1 ? 'sub un minut' : minute(pus)} pe zi`);
+      el('ct-minute').textContent = pus < 1 ? 'sub 1' : String(pus);
+      const { zileRitm } = real;
       el('ct-media').textContent = !ritmReal ? 'Mută cursorul ca să vezi când ai termina.'
-        : zileRitm < 14 ? `Media ta de până acum: ${ritmReal} min` : `Media ta pe 14 zile: ${ritmReal} min`;
+        : `Media ta ${zileRitm < 14 ? `de până acum (${cate(zileRitm, 'o zi', 'zile')})` : 'pe 14 zile'}: ${ritmReal < 1 ? 'sub un minut' : `${ritmReal} min`}`;
       el('ct-inapoi').hidden = incercat === undefined;
       el('ct-inapoi').textContent = ritmReal ? 'Ritmul meu' : 'Renunță';
 
@@ -183,7 +185,7 @@ import { TINTE } from '../../../lib/plan-citire';
         li.toggleAttribute('data-atinsa', arePas && t.atinsa);
         li.toggleAttribute('data-aleasa', t.id === rez.tintaUrmata && arePas);
         q('.tinta-data').textContent = ziua(t.data, azi);
-        q('.tinta-nevoie').textContent = incheiata ? '' : `${nevoie} min pe zi`;
+        q('.tinta-nevoie').textContent = incheiata ? '' : `${nevoie} min ${t.doarAzi ? 'azi' : 'pe zi'}`;
         q('.tinta-bara i').style.width = `${Math.min(100, (t.minutePeZi / scara) * 100)}%`;
         q('.tinta-bara b').style.left = `${(pas / scara) * 100}%`;
         q('.tinta-bara b').hidden = !arePas;
@@ -191,6 +193,7 @@ import { TINTE } from '../../../lib/plan-citire';
           rez.terminat ? (t.atinsa ? 'Atinsă' : 'Ai terminat după acest termen')
           : t.trecuta ? 'Termenul a trecut'
           : !arePas ? `Cam ${cate(Math.ceil(t.capitolePeZi), 'un capitol', 'capitole')} pe zi`
+          : t.doarAzi ? 'E ultima zi'
           : t.atinsa ? 'În grafic' : `Încă ${inca} min pe zi`;
       }
 

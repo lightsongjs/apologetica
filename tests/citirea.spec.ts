@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { calculeaza } from '../src/lib/plan-citire';
 import { cuvinteCapitole } from '../src/lib/cuvinte-capitole';
-import { cate, minuteTinta, ritmAratat, ziua } from '../src/lib/citirea-ui';
+import { cate, minuteTinta, socoteste, ziua } from '../src/lib/citirea-ui';
 
 const CUVINTE = cuvinteCapitole();
 const CHEI = Object.keys(CUVINTE);
@@ -31,15 +31,39 @@ async function deschide(page: Page, azi: string, jurnal: Citire[], cale = '/bibl
 }
 const tinta = (page: Page, id: string) => page.locator(`[data-tinta="${id}"]`);
 
-test('pluralele și rotunjirea nu se contrazic', () => {
+test('pluralele', () => {
   expect([0, 1, 2, 19, 20, 101, 119, 120].map((n) => cate(n, 'o zi', 'zile')))
     .toEqual(['0 zile', 'o zi', '2 zile', '19 zile', '20 de zile', '101 zile', '119 zile', '120 de zile']);
-  for (let ritm = 0.1; ritm < 60; ritm += 0.37) for (let nevoie = 0.1; nevoie < 60; nevoie += 0.41) {
-    const atinsa = nevoie <= ritm;
-    const m = minuteTinta({ minutePeZi: nevoie, atinsa }, ritm);
-    expect(m.nevoie <= ritmAratat(ritm)).toBe(atinsa);
-    expect(m.inca).toBe(Math.max(0, m.nevoie - ritmAratat(ritm)));
+});
+
+test('minutele cerute nu depind de ritm și nu contrazic starea țintei', () => {
+  const numar = (text: string) => (text.startsWith('sub') ? 0.5 : Number(text));
+  let subUnu = 0;
+  for (const azi of ['2027-01-10', '2027-03-30', '2027-06-20', '2027-12-30']) {
+    // De la puțin la aproape tot, ca ritmurile reale să iasă cu zecimale, și sub un minut
+    for (const cat of [1, 7, 40, 400, 1190, 1194]) {
+      const j = pe('2027-01-02', ...CHEI.slice(0, cat)).concat(pe(azi, CHEI.at(-1)!));
+      const cerute = new Map<string, string>();
+      for (const incercat of [undefined, ...Array.from({ length: 120 }, (_, i) => i + 1)]) {
+        const rez = socoteste(j, CUVINTE, azi, incercat);
+        if (rez.terminat) continue;
+        const ritm = rez.ritm!;
+        expect(ritm < 1 || Number.isInteger(ritm)).toBe(true);
+        if (ritm < 1) subUnu++;
+        for (const t of rez.tinte.filter((x) => !x.trecuta)) {
+          const caz = `${azi} ${cat} ${incercat} ${t.id}`;
+          const { nevoie, inca } = minuteTinta(t, rez.ritm);
+          expect(cerute.get(t.id) ?? nevoie, caz).toBe(nevoie);
+          cerute.set(t.id, nevoie);
+          if (ritm >= 1) {
+            expect(numar(nevoie) <= ritm, caz).toBe(t.atinsa);
+            if (!t.atinsa) expect(inca, caz).toBe(numar(nevoie) - ritm);
+          } else if (t.atinsa) expect(nevoie, caz).toBe('sub 1');
+        }
+      }
+    }
   }
+  expect(subUnu).toBeGreaterThan(0);
 });
 
 test('înainte de 1 ianuarie: spune când începe, iar citirile nu se numără', async ({ page }) => {
@@ -72,13 +96,13 @@ test('prima zi, fără ritm încă', async ({ page }) => {
 
 test('în mers: data, ținta urmată și „Ritmul meu”', async ({ page }) => {
   const jurnal = laRand(30, 6, [19, 25]);
-  const rez = calculeaza(jurnal, CUVINTE, '2027-01-30');
+  const rez = socoteste(jurnal, CUVINTE, '2027-01-30');
   await deschide(page, '2027-01-30', jurnal);
   await expect(page.locator('#ct-data')).toHaveText(ziua(rez.dataFinal!, '2027-01-30'));
   await expect(page.locator('#ct-procent')).toHaveText(`Ai citit ${Math.floor(rez.procent)}% din Biblie`);
   await expect(page.locator('.tinta[data-aleasa]')).toHaveCount(1);
   await expect(tinta(page, rez.tintaUrmata!)).toContainText('În grafic');
-  await expect(page.locator('#ct-media')).toHaveText(`Media ta pe 14 zile: ${Math.round(rez.ritm!)} min`);
+  await expect(page.locator('#ct-media')).toHaveText(`Media ta pe 14 zile: ${rez.ritm} min`);
 
   await page.locator('#ct-cursor').fill('60');
   await expect(page.locator('#ct-eticheta')).toHaveText('Cu 60 de minute pe zi ai termina pe');
@@ -94,7 +118,7 @@ test('în mers: data, ținta urmată și „Ritmul meu”', async ({ page }) => 
 
 test('nicio țintă la îndemână: urmează 1 an, cu minutele care lipsesc', async ({ page }) => {
   const jurnal = pe('2027-03-01', 'ioan/1', 'psalmi/50');
-  const rez = calculeaza(jurnal, CUVINTE, '2027-03-02');
+  const rez = socoteste(jurnal, CUVINTE, '2027-03-02');
   expect(rez.tintaUrmata).toBe('1a');
   await deschide(page, '2027-03-02', jurnal);
   const { inca } = minuteTinta(rez.tinte[3], rez.ritm);
@@ -196,4 +220,197 @@ test.describe('fără JavaScript', () => {
     await page.goto('/biblia/citirea/');
     await expect(page.locator('#fara-memorie')).toBeVisible();
   });
+});
+
+// ───────────── Greșeli îndreptate ─────────────
+
+const jurnalul = (page: Page) => page.evaluate(() =>
+  (window as any).__citite.jurnal().map((i: any) => `${i.capitol} ${i.data}`).sort());
+/** Altă filă scrie în jurnal; evenimentul „storage” vine doar în celelalte file */
+const altaFila = async (page: Page, cale: string) => {
+  const alta = await page.context().newPage();
+  await alta.goto(cale);
+  return alta;
+};
+const revine = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+const IUDA = '/biblia/noul-testament/iuda/1';
+
+test('capitolul marcat în altă filă: „Am citit” nu îl șterge, iar butonul se împrospătează', async ({ page }) => {
+  await deschide(page, '2027-01-05', [], IUDA);
+  const buton = page.locator('.am-citit');
+  await expect(buton).toBeEnabled();
+  // Ca și cum evenimentul n-ar fi ajuns: jurnalul se schimbă, butonul încă spune „Am citit”
+  await page.evaluate(() => (window as any).__citite.adauga('iuda/1', '2027-01-05'));
+  await expect(buton).toContainText('Am citit');
+  await buton.click();
+  await expect(buton).toContainText('Citit azi');
+  expect(await jurnalul(page)).toEqual(['iuda/1 2027-01-05']);
+
+  const alta = await altaFila(page, IUDA);
+  await alta.clock.setFixedTime(new Date('2027-01-05T10:00:00'));
+  await alta.reload();
+  await alta.locator('.am-citit').click();
+  await expect(alta.locator('.am-citit')).toHaveAttribute('aria-pressed', 'false');
+  await expect(buton).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('pagină lăsată deschisă peste noapte', async ({ page }) => {
+  await deschide(page, '2027-01-05', [], IUDA);
+  const buton = page.locator('.am-citit');
+  await buton.click();
+  await expect(buton).toContainText('Citit azi');
+  await page.clock.setFixedTime(new Date('2027-01-06T08:00:00'));
+  // Neîmprospătat: „Citit azi” anulează citirea aceea, nu adaugă alta
+  await buton.click();
+  expect(await jurnalul(page)).toEqual([]);
+
+  await buton.click();
+  expect(await jurnalul(page)).toEqual(['iuda/1 2027-01-06']);
+  await page.clock.setFixedTime(new Date('2027-01-07T08:00:00'));
+  await revine(page);
+  await expect(buton).toContainText('Citit pe 6 ianuarie');
+  await expect(buton).toContainText('Apasă dacă l-ai recitit');
+});
+
+test('la miezul nopții butonul se schimbă singur', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-01-05T23:59:40') });
+  await page.goto(IUDA);
+  const buton = page.locator('.am-citit');
+  await buton.click();
+  await expect(buton).toContainText('Citit azi');
+  await page.clock.runFor(30_000);
+  await expect(buton).toContainText('Citit pe 5 ianuarie');
+});
+
+test('ultima citire e datată după azi: se poate anula, fără mesaj de memorie plină', async ({ page }) => {
+  await deschide(page, '2027-01-05', pe('2027-01-06', 'iuda/1'), IUDA);
+  const buton = page.locator('.am-citit');
+  await expect(buton).toContainText('Citit pe 6 ianuarie');
+  await expect(buton).toContainText('Apasă ca să anulezi');
+  await buton.click();
+  await expect(buton).toContainText('Am citit');
+  await expect(buton).not.toContainText('Nu s-a putut salva');
+  expect(await jurnalul(page)).toEqual([]);
+  await buton.click();
+  expect(await jurnalul(page)).toEqual(['iuda/1 2027-01-05']);
+});
+
+test('memoria plină la anulare: mesajul rămâne', async ({ page }) => {
+  await deschide(page, '2027-01-05', pe('2027-01-05', 'iuda/1'), IUDA);
+  const buton = page.locator('.am-citit');
+  await expect(buton).toContainText('din Biblie');
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('plin', 'QuotaExceededError'); }; });
+  await buton.click();
+  await expect(buton).toContainText('Nu s-a putut salva');
+  await page.waitForTimeout(500); // socoteala vine după, asincron
+  await expect(buton).toContainText('Nu s-a putut salva');
+  await expect(buton).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('media și barele spun același lucru; „14 zile” doar când sunt 14', async ({ page }) => {
+  // 1 februarie intră în cele 14 zile până ieri, deci se vede și între bare
+  await deschide(page, '2027-02-15', pe('2027-02-01', 'ioan/1'), '/biblia/citirea/istoric/');
+  await expect(page.locator('.ist-bare i:not([data-gol])')).toHaveCount(1);
+  await expect(page.locator('.ist-bare > span').first()).toHaveText('1');
+  await expect(page.locator('.ist-bare > span').last()).toHaveText('14');
+
+  await page.evaluate(() => (window as any).__citite.adauga('ioan/2', '2027-02-15'));
+  await page.reload();
+  await expect(page.locator('.ist-bare > span').last()).toHaveText('15');
+  await expect(page.locator('.ist-bare i:not([data-gol])')).toHaveCount(1);
+});
+
+test('13 zile socotite nu se numesc 14', async ({ page }) => {
+  await deschide(page, '2027-01-14', laRand(13, 5));
+  await expect(page.locator('#ct-media')).toContainText('Media ta de până acum');
+  await page.clock.setFixedTime(new Date('2027-01-15T10:00:00'));
+  await page.reload();
+  await expect(page.locator('#ct-media')).toContainText('Media ta pe 14 zile');
+});
+
+test('ritm sub un minut: o spune, nu se dă drept 1', async ({ page }) => {
+  await deschide(page, '2027-02-10', pe('2027-02-01', '2-ioan/1'));
+  await expect(page.locator('#ct-media')).toHaveText('Media ta pe 14 zile: sub un minut');
+  await expect(page.locator('.ist-medie')).toContainText('În medie sub un minut pe zi');
+  await expect(page.locator('#ct-minute')).not.toHaveText('1');
+});
+
+test('minutele cerute rămân aceleași când miști cursorul', async ({ page }) => {
+  await deschide(page, '2027-01-10', pe('2027-01-02', 'ioan/1'));
+  const cerute = () => page.locator('.tinta-nevoie').allTextContents();
+  const la = await cerute();
+  for (const m of ['10', '12', '24', '25', '37', '48', '49', '60']) {
+    await page.locator('#ct-cursor').fill(m);
+    expect(await cerute(), m).toEqual(la);
+  }
+});
+
+test('cursorul și textul lui rămân la fel după ce scade ritmul', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await deschide(page, '2027-01-02', pe('2027-01-02', ...CHEI.slice(0, 60)));
+  await page.locator('#ct-cursor').fill('90');
+  await expect(page.locator('#ct-minute')).toHaveText('90');
+  await page.evaluate(() => {
+    const c = (window as any).__citite;
+    c.jurnal().slice(5).forEach((i: any) => c.sterge(i.id));
+    document.dispatchEvent(new Event('citiri'));
+  });
+  await expect(page.locator('#ct-minute')).toHaveText('90');
+  await expect(page.locator('#ct-cursor')).toHaveValue('90');
+});
+
+for (const [azi, nume] of [['2027-01-01', 'cu numele cel mai lung'], ['2026-12-25', 'Crăciun'], ['2027-04-25', 'Florii'], ['2027-05-02', 'Paști']]) {
+  test(`praznic pe un telefon mic: primele cărți se văd (${nume})`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await deschide(page, azi, pe(azi, 'facerea/1', 'matei/1'), '/biblia/');
+    await expect(page.locator('#azi-citeste')).toBeVisible();
+    await expect(page.locator('#azi-continua')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const carte = (await page.locator('[data-book-slug=matei]').boundingBox())!;
+    const meniu = (await page.locator('#bottom-nav').boundingBox())!;
+    expect(carte.y + carte.height).toBeLessThanOrEqual(meniu.y);
+  });
+}
+
+for (const [nume, strica] of [
+  ['blocată', () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocat', 'SecurityError'); } })],
+  ['plină', () => { Storage.prototype.setItem = () => { throw new DOMException('plin', 'QuotaExceededError'); }; }],
+] as [string, () => void][]) {
+  test(`memoria ${nume}: capitolul următor și derularea merg`, async ({ page }) => {
+    const erori: string[] = [];
+    page.on('pageerror', (e) => erori.push(e.message));
+    await page.addInitScript(strica);
+    await page.goto('/biblia/noul-testament/ioan/3');
+    await page.click('#derulare-porneste');
+    await page.click('#derulare-repede');
+    await expect(page.locator('#derulare-nivel')).toHaveText('5');
+    await page.click('#derulare-continua');
+    await page.click('#derulare-opreste');
+    await page.locator('.am-citit').first().scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-chapter-marker="4"]')).toBeAttached();
+    await page.locator('[data-chapter-marker="4"]').evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - innerHeight * 0.3));
+    await expect(page.locator('#header-normal h1')).toHaveText('Ioan 4');
+    await page.waitForTimeout(400); // și poziția ținută minte la 300 ms după derulare
+    expect(erori).toEqual([]);
+  });
+}
+
+test('șters în istoric, apoi marcat din nou în altă filă: apare o singură dată', async ({ page }) => {
+  await deschide(page, '2027-01-05', pe('2027-01-05', 'iuda/1', 'ioan/1'), '/biblia/citirea/istoric/');
+  const azi = page.locator('[data-zi="2027-01-05"]');
+  await azi.locator('.ist-cap').click();
+  await azi.getByRole('button', { name: 'Șterge Iuda 1' }).click();
+  await expect(azi.getByRole('button', { name: 'Anulează ștergerea: Iuda 1' })).toBeFocused();
+  const alta = await altaFila(page, '/biblia/');
+  await alta.evaluate(() => (window as any).__citite.adauga('iuda/1', '2027-01-05'));
+  await expect(azi.locator('[data-capitol="iuda/1"]')).toHaveCount(1);
+  await expect(azi.getByRole('button', { name: 'Șterge Iuda 1' })).toBeVisible();
+});
+
+test('mai multe capitole recitite: la plural', async ({ page }) => {
+  await deschide(page, '2027-01-05', [
+    ...pe('2027-01-02', 'ioan/1', 'ioan/2', 'ioan/3', 'iuda/1'), ...pe('2027-01-05', 'ioan/1', 'ioan/2', 'ioan/3', 'iuda/1'),
+  ], '/biblia/citirea/istoric/');
+  await expect(page.locator('[data-zi="2027-01-05"] .ist-rand')).toHaveText(['Ioan 1–3, recitite', 'Iuda 1, recitit']);
 });

@@ -2,7 +2,7 @@
  * Ce au în comun ecranele provocării de citire: datele puse în pagină, datele calendaristice
  * și pluralele scrise românește, „Continuă”. Calculul ritmului și al țintelor stă în plan-citire.ts.
  */
-import { START } from './plan-citire';
+import { calculeaza, START, type Calcul, type Intrare as IntrareJurnal } from './plan-citire';
 
 /** Un rând pe carte: slug, nume, testament, cuvintele fiecărui capitol (la Psalmi, doar câți sunt). */
 export type RandCarte = [slug: string, nume: string, testament: 'VT' | 'NT', cuvinte: number[] | number];
@@ -51,17 +51,35 @@ export function altaZi(data: string, peste: number): string {
 /** Rotunjit în jos: 100% înseamnă chiar tot. */
 export const procente = (p: number) => (p > 0 && p < 1 ? 'sub 1%' : `${Math.floor(p)}%`);
 
-/** Ritmul rotunjit; un ritm foarte mic nu se arată ca 0 */
-export const ritmAratat = (ritm: number | null) => (ritm ? Math.max(1, Math.round(ritm)) : 0);
-
 /**
- * Minutele unei ținte, rotunjite după ritmul arătat: o țintă atinsă nu cere niciodată mai mult
- * decât ritmul, iar una neatinsă cere mereu cu cel puțin un minut mai mult.
+ * Socoteala pentru ecran, cu ritmul așa cum se arată: minute întregi, sau cel adevărat când e sub un minut.
+ * Datele și țintele pornesc de la el, ca să nu contrazică ritmul scris lângă ele. `incercat`: minutele din cursor.
  */
-export function minuteTinta(t: { minutePeZi: number; atinsa: boolean }, ritm: number | null) {
-  const r = ritmAratat(ritm);
-  const nevoie = t.atinsa ? Math.min(r, Math.max(1, Math.round(t.minutePeZi))) : Math.max(r + 1, Math.ceil(t.minutePeZi));
-  return { nevoie, inca: Math.max(0, nevoie - r) };
+export function socoteste(jurnal: IntrareJurnal[], cuvinte: Record<string, number>, azi: string, incercat?: number): Calcul {
+  const rez = calculeaza(jurnal, cuvinte, azi, incercat);
+  return rez.ritm && rez.ritm >= 1 ? calculeaza(jurnal, cuvinte, azi, Math.round(rez.ritm)) : rez;
+}
+
+/** Ce cere o țintă, mereu în sus și fără legătură cu ritmul, și cât lipsește până acolo de la ritmul arătat. */
+export function minuteTinta(t: { minutePeZi: number; atinsa: boolean }, ritm: number | null): { nevoie: string; inca: number | string } {
+  // 1e-6: 10,0000001 din împărțire sunt tot 10 minute
+  const subUnu = t.minutePeZi < 1 - 1e-6;
+  const cere = Math.ceil(t.minutePeZi - 1e-6);
+  return {
+    nevoie: subUnu ? 'sub 1' : String(cere),
+    inca: t.atinsa ? 0 : subUnu ? 'sub 1' : cere - Math.floor(ritm ?? 0),
+  };
+}
+
+/** Cheamă `f` când citirile sau ziua s-au putut schimba fără ca pagina să știe: altă filă, întoarcerea la ea, miezul nopții. */
+export function laSchimbare(f: () => void) {
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'jurnal' || e.key === 'citite') f(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) f(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) f(); });
+  // Nu un singur ceas până la miezul nopții: acela stă pe loc cât doarme laptopul
+  const azi = () => new Date().toDateString();
+  let zi = azi();
+  setInterval(() => { if (azi() !== zi) { zi = azi(); f(); } }, 20_000);
 }
 
 const locul = (c: Carte, n: number): Loc => ({

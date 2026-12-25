@@ -729,6 +729,20 @@ const date = { versete, chipuri, peRand, numeCarte };
   .azi-rand + .azi-legaturi { margin-top: 0.4rem; }
   .azi-legaturi :is(a, button) { cursor: pointer; padding: 0.5rem 0; text-decoration: underline; text-decoration-color: var(--color-aur); text-underline-offset: 5px; }
 
+  /* Telefon mic: și la praznic, primele cărți rămân pe ecran. Versetul se citește oricum în capitol */
+  @media (max-width: 40rem) and (max-height: 44rem) {
+    .azi-rand { margin-top: 0.7rem; }
+    .azi-rand + .azi-legaturi { margin-top: 0.15rem; }
+    .azi-data { width: 3.5rem; height: 3.5rem; font-size: 0.75rem; }
+    .azi-data strong { font-size: 1.3rem; }
+    #azi-verset { display: none; }
+    #citirea-titlu { font-size: 1.25rem; }
+    #citirea { gap: 0.75rem; }
+    .azi-legaturi { column-gap: 1.1rem; }
+    .azi-legaturi :is(a, button) { padding-block: 0.4rem; }
+    #azi-buton { margin-top: 0.1rem; }
+  }
+
   @media (min-width: 56rem) {
     .azi { background: radial-gradient(circle at 72% 50%, #2f5fa8, var(--banda) 24rem); padding-block: 2.5rem 3.25rem; }
     .dark .azi { background: radial-gradient(circle at 72% 50%, #1f4685, transparent 24rem), linear-gradient(var(--banda), var(--banda-jos)); }
@@ -798,8 +812,8 @@ const date = { versete, chipuri, peRand, numeCarte };
   import { praznicul, praznicUrmator, ziuaDinAn, ziUTC } from '../../lib/calendar';
   import { salturi } from '../../lib/referinta';
   import { PRAZNUIRI } from '../../lib/chipuri';
-  import { calculeaza, START } from '../../lib/plan-citire';
-  import { cate, dateDinPagina, deUndeContinui, minuteTinta, procente, ziua } from '../../lib/citirea-ui';
+  import { START } from '../../lib/plan-citire';
+  import { cate, dateDinPagina, deUndeContinui, minuteTinta, procente, socoteste, ziua } from '../../lib/citirea-ui';
 
   const date = JSON.parse(document.getElementById('date-azi')!.textContent!);
   const el = (id: string) => document.getElementById(id)!;
@@ -811,7 +825,7 @@ const date = { versete, chipuri, peRand, numeCarte };
     const { carti, cuvinte } = dateDinPagina();
     const azi: string = w.__citite.azi();
     const jurnal = w.__citite.jurnal();
-    const rez = calculeaza(jurnal, cuvinte, azi);
+    const rez = socoteste(jurnal, cuvinte, azi);
     const tinta = rez.tinte.find((t) => t.id === rez.tintaUrmata);
 
     const scrie = (cat: string, ce: string, titlu: string, sub: string) => {
@@ -830,7 +844,9 @@ const date = { versete, chipuri, peRand, numeCarte };
         rez.dataFinal ? `Termini pe ${ziua(rez.dataFinal, azi)}` : rez.capitoleCitite ? 'Citirea ta' : 'Începe citirea',
         !tinta ? 'Termenele au trecut, citirea merge înainte'
         : !rez.ritm ? 'Data la care termini apare când citești'
-        : `Ținta acum: ${tinta.nume}, ${tinta.atinsa ? 'în grafic' : `încă ${minuteTinta(tinta, rez.ritm).inca} min pe zi`}`);
+        : `Ținta acum: ${tinta.nume}, ${tinta.atinsa ? 'în grafic'
+          : tinta.doarAzi ? `încă ${minuteTinta(tinta, rez.ritm).nevoie} min azi`
+          : `încă ${minuteTinta(tinta, rez.ritm).inca} min pe zi`}`);
     }
 
     let ultima: string | undefined;
