@@ -94,6 +94,29 @@ test('prima zi, fără ritm încă', async ({ page }) => {
   await expect(page.locator('#azi-continua')).toBeHidden();
 });
 
+test('„Citirea” e prima în meniu, iar pagina ei duce direct la text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await deschide(page, '2027-01-05', [], '/biblia/');
+  const butoane = page.locator('#bottom-nav a');
+  await expect(butoane).toHaveText([/Citirea/, /Biblia/, /Discuții/, /Teme/, /Persoane/, /Locuri/]);
+  // Pe cel mai îngust telefon, niciun nume nu iese din butonul lui
+  expect(await butoane.evaluateAll((l) => l.filter((a) => a.scrollWidth > a.clientWidth).length)).toBe(0);
+  await butoane.first().click();
+  await expect(page.locator('#bottom-nav [aria-current]')).toHaveText(/Citirea/);
+  const continua = page.locator('#ct-continua a');
+  await expect(continua).toHaveText(['Începe cu Facerea 1', 'sau Matei 1']);
+
+  await page.evaluate(() => {
+    (window as any).__citite.adauga('facerea/1', '2027-01-05');
+    (window as any).__citite.adauga('ioan/1', '2027-01-05');
+    localStorage.setItem('ultima-citire', JSON.stringify({ cale: '/biblia/noul-testament/ioan/1', nume: 'Ioan 1' }));
+  });
+  await page.reload();
+  await expect(continua).toHaveText(['Continuă Ioan 2', 'sau Facerea 2']);
+  await continua.first().click();
+  await expect(page).toHaveURL(/\/noul-testament\/ioan\/2/);
+});
+
 test('în mers: data, ținta urmată și „Ritmul meu”', async ({ page }) => {
   const jurnal = laRand(30, 6, [19, 25]);
   const rez = socoteste(jurnal, CUVINTE, '2027-01-30');

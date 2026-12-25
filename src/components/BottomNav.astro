@@ -6,6 +6,8 @@ interface Props {
 const { activeTab = 'none' } = Astro.props;
 
 const tabs = [
+  // Prima: aici începe ziua de citit. Fără icon: steaua de pe boltă
+  { id: 'citirea', label: 'Citirea', icon: '', href: '/biblia/citirea/' },
   { id: 'biblia', label: 'Biblia', icon: 'menu_book', href: '/biblia/' },
   { id: 'discutii', label: 'Discuții', icon: 'forum', href: '/conversatii/' },
   { id: 'teme', label: 'Teme', icon: 'auto_stories', href: '/teme/' },
@@ -28,7 +30,9 @@ const tabs = [
           ]}
         >
           {activ && <span class="absolute top-0 inset-x-3 h-[3px] bg-primary" />}
-          <span class="material-symbols-outlined text-2xl" style={activ ? "font-variation-settings: 'FILL' 1;" : ''}>{tab.icon}</span>
+          {tab.icon
+            ? <span class="material-symbols-outlined text-2xl" style={activ ? "font-variation-settings: 'FILL' 1;" : ''}>{tab.icon}</span>
+            : <span class="stea text-aur text-2xl" aria-hidden="true" />}
           <span class="text-[11px] leading-none">{tab.label}</span>
         </a>
       );
