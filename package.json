@@ -8,6 +8,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "test": "playwright test",
+    "test:sync": "node --import tsx --test --test-reporter=spec tests-sync/*.test.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "validate-content": "tsx scripts/validate-content.ts",
