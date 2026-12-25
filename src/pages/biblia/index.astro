@@ -672,14 +672,17 @@ const date = { versete, chipuri, peRand, numeCarte };
       document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closePopup(); });
 
       // Câte capitole ai citit din fiecare carte
-      var pe = {};
-      Object.keys(window.__citite.toate()).forEach(function(k) { var b = k.split('/')[0]; pe[b] = (pe[b] || 0) + 1; });
-      bookCards.forEach(function(c) {
-        var n = pe[c.dataset.bookSlug];
-        if (n) c.querySelector('.citit-din').innerHTML = n >= c.dataset.chapters
-          ? n + ' <span class="stea" role="img" aria-label="citită toată"></span>'
-          : n + ' din ' + c.dataset.chapters;
-      });
+      window.__numaraCitite = function() {
+        var pe = {};
+        Object.keys(window.__citite.toate()).forEach(function(k) { var b = k.split('/')[0]; pe[b] = (pe[b] || 0) + 1; });
+        bookCards.forEach(function(c) {
+          var n = pe[c.dataset.bookSlug];
+          c.querySelector('.citit-din').innerHTML = !n ? c.dataset.chapters : n >= c.dataset.chapters
+            ? n + ' <span class="stea" role="img" aria-label="citită toată"></span>'
+            : n + ' din ' + c.dataset.chapters;
+        });
+      };
+      window.__numaraCitite();
       switchTab(activeTab);
 
       document.getElementById('azi-psalmi').addEventListener('click', function() {
@@ -865,6 +868,14 @@ const date = { versete, chipuri, peRand, numeCarte };
     return locuri;
   }
 
+  let deseneaza: (() => void) | undefined; // bolta, după ce ai ajuns la ea
+  let praznicAzi = '';
+  let steaua = '';
+  const numeleButonului = () => {
+    const [carte, capitol] = praznicAzi.split('/');
+    el('azi-buton').textContent = `${w.__citite.are(praznicAzi) ? 'Recitește' : 'Citește'} ${date.numeCarte[carte]} ${capitol}`;
+  };
+
   function arataZiua() {
     const acum = new Date();
     const zi = ziUTC(acum);
@@ -887,7 +898,8 @@ const date = { versete, chipuri, peRand, numeCarte };
       const cheie = `${praznic.carte}/${praznic.capitol}`;
       el('azi-praznic').textContent = praznic.nume;
       el('azi-verset').textContent = date.versete[`${cheie}/${praznic.verset}`];
-      el('azi-buton').textContent = `${w.__citite.are(cheie) ? 'Recitește' : 'Citește'} ${date.numeCarte[praznic.carte]} ${praznic.capitol}`;
+      praznicAzi = cheie;
+      numeleButonului();
       const rand = el('azi-citeste') as HTMLAnchorElement;
       rand.href = `/biblia/noul-testament/${cheie}`;
       rand.hidden = false;
@@ -895,18 +907,21 @@ const date = { versete, chipuri, peRand, numeCarte };
 
     const continui = arataCitirea();
     // Pe boltă pâlpâie steaua care urmează: a praznicului sau a capitolului de unde continui
-    const cheie = praznic ? `${praznic.carte}/${praznic.capitol}` : continui[0]?.cheie ?? '';
+    steaua = praznicAzi || continui[0]?.cheie || '';
 
     // Bolta se desenează când ajungi la ea, ca să vezi cum se aprinde steaua nouă
     new IntersectionObserver((intrari, obs) => {
       if (!intrari[0].isIntersecting) return;
       obs.disconnect();
-      const { aprinse, total } = w.__bolta(cheie);
-      sessionStorage.removeItem('stea-noua');
-      el('azi-stele').textContent =
-        aprinse === 0 ? 'Fiecare capitol citit aprinde o stea.'
-        : aprinse === 1 ? `O stea aprinsă din ${total}.`
-        : `${aprinse}${aprinse % 100 === 0 || aprinse % 100 > 19 ? ' de' : ''} stele aprinse din ${total}.`;
+      deseneaza = () => {
+        const { aprinse, total } = w.__bolta(steaua);
+        sessionStorage.removeItem('stea-noua');
+        el('azi-stele').textContent =
+          aprinse === 0 ? 'Fiecare capitol citit aprinde o stea.'
+          : aprinse === 1 ? `O stea aprinsă din ${total}.`
+          : `${aprinse}${aprinse % 100 === 0 || aprinse % 100 > 19 ? ' de' : ''} stele aprinse din ${total}.`;
+      };
+      deseneaza();
     }, { threshold: 0.35 }).observe(document.querySelector('.bolta')!);
 
     // Chipul zilei
@@ -940,6 +955,17 @@ const date = { versete, chipuri, peRand, numeCarte };
   }
 
   arataZiua();
+
+  // Citiri venite de pe alt dispozitiv sau din altă filă
+  function reface() {
+    const continui = arataCitirea();
+    steaua = praznicAzi || continui[0]?.cheie || '';
+    if (praznicAzi) numeleButonului();
+    w.__numaraCitite();
+    deseneaza?.();
+  }
+  window.addEventListener('date-aduse', reface);
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'jurnal' || e.key === 'ultima-citire') reface(); });
 
   // Aplicația rămasă deschisă peste noapte trece singură la ziua nouă
   const deschisa = new Date().toDateString();

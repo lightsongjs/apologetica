@@ -55,6 +55,15 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
     <!-- Prevent flash of wrong theme (FOUC) - runs BEFORE any CSS -->
     <script is:inline>
       (function() {
+        // Codul personal dintr-un cod QR (/biblia/citirea/cod/#cod=…): se scoate din adresă și din istoric
+        // înainte de orice altceva. Partea de după # nu pleacă niciodată spre server.
+        window.__iaCodul = function() {
+          if (!location.hash.startsWith('#cod=')) return;
+          window.__codDinLegatura = location.hash.slice(5);
+          history.replaceState(null, '', location.pathname + location.search);
+        };
+        window.__iaCodul();
+
         // Cu memoria blocată în browser, localStorage aruncă; restul scriptului trebuie să meargă oricum
         const salvat = (cheie) => { try { return localStorage.getItem(cheie); } catch { return null; } };
         const theme = salvat('theme')
@@ -115,13 +124,16 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
         // Întâi `citite`: întreruptă la mijloc, o citire nouă se reia din el, iar o ștergere nu s-a făcut.
         // Invers, ziua abia ștearsă ar arăta ca una marcată din nou pe o pagină veche.
         const scrie = (j) => {
-          let inainte;
+          let inainte, schimbat = false;
           try {
             inainte = localStorage.getItem('citite');
             for (const [cheie, v] of [['citite', ultimele(j)], ['jurnal', j]]) {
               const text = JSON.stringify(v);
-              if (localStorage.getItem(cheie) !== text) localStorage.setItem(cheie, text);
+              if (localStorage.getItem(cheie) === text) continue;
+              localStorage.setItem(cheie, text);
+              schimbat = true;
             }
+            if (schimbat) window.dispatchEvent(new Event('jurnal-schimbat')); // pentru sincronizare
           } catch { // memorie plină sau blocată: ori amândouă, ori niciuna
             try { if (inainte != null) localStorage.setItem('citite', inainte); else localStorage.removeItem('citite'); } catch {}
           }
@@ -184,6 +196,7 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
             if (!ziNoua && saved && saved !== '/' && saved !== '/index.html'
               && saved !== '/biblia' && saved !== '/biblia/') {
               window.__redirecting = true;
+              sessionStorage.setItem('pwa-reluat', saved); // redeschis singur: „Continuă” nu se mută (capitolul)
               location.replace(saved);
             }
           }
@@ -742,6 +755,11 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
     )}
 
     {!hideBottomNav && <BottomNav activeTab={activeTab} />}
+
+    <script>
+      import { porneste } from '../lib/sincronizare-auto';
+      porneste();
+    </script>
 
     <script is:inline>
       if ('serviceWorker' in navigator) {

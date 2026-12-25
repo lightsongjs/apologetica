@@ -243,7 +243,7 @@ const capitol = capitolHtml({
   import { pregatesteSelectia } from '../../../../lib/selectie';
   import { calculeaza, START } from '../../../../lib/plan-citire';
   import { desfaDatele, laSchimbare, minute, procente, ziua } from '../../../../lib/citirea-ui';
-  import { tine } from '../../../../lib/memorie';
+  import { tine, tinut } from '../../../../lib/memorie';
 
   const continut = document.getElementById('chapters-content')!;
   const sentinel = document.getElementById('load-sentinel')!;
@@ -276,11 +276,20 @@ const capitol = capitolHtml({
     }
   }, { rootMargin: '-20% 0px -60% 0px' });
 
-  // „Continuă” de pe prima pagină: capitolul la care ai ajuns, nu cel la care ai intrat
+  // „Continuă” de pe prima pagină: capitolul la care ai ajuns, nu cel la care ai intrat.
+  // `la` hotărăște între dispozitive: câștigă cel la care ai ajuns ultima oară.
   function tineMinteUltimul(ch: number) {
-    tine('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${ch}`, nume: `${nume} ${ch}` }));
+    tine('ultima-citire', JSON.stringify({ cale: `/biblia/${testament}/${carte}/${ch}`, nume: `${nume} ${ch}`, la: new Date().toISOString() }));
+    window.dispatchEvent(new Event('ultima-schimbata'));
   }
-  tineMinteUltimul(initialChapter);
+  // O pagină reîncărcată, sau redeschisă singură de aplicație, nu înseamnă că ai ajuns acum aici:
+  // altfel ar lua locul de pe dispozitivul pe care ai citit între timp
+  let reluat = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+  try {
+    reluat ||= sessionStorage.getItem('pwa-reluat')?.replace(/\/$/, '') === location.pathname.replace(/\/$/, '');
+    sessionStorage.removeItem('pwa-reluat');
+  } catch { /* memorie blocată */ }
+  if (!reluat || !tinut('ultima-citire')) tineMinteUltimul(initialChapter);
 
   function pregateste(capitol: Element) {
     chapterObserver.observe(capitol.querySelector('[data-chapter-marker]')!);
@@ -343,6 +352,7 @@ const capitol = capitolHtml({
       buton.querySelector('.am-citit-nota')!.textContent = 'Nu s-a putut salva: memoria browserului e plină sau blocată.';
       return;
     }
+    if (!deAnulat) tineMinteUltimul(Number(cheie.split('/')[1]));
     continut.querySelectorAll<HTMLElement>('.am-citit').forEach(arata); // minutele de azi se schimbă la toate
     buton.classList.toggle('aprinsa', !deAnulat);
     // Bolta de pe prima pagină arată o dată aprinderea stelei noi

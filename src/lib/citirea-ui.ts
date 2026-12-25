@@ -71,9 +71,10 @@ export function minuteTinta(t: { minutePeZi: number; atinsa: boolean }, ritm: nu
   };
 }
 
-/** Cheamă `f` când citirile sau ziua s-au putut schimba fără ca pagina să știe: altă filă, întoarcerea la ea, miezul nopții. */
+/** Cheamă `f` când citirile sau ziua s-au putut schimba fără ca pagina să știe: altă filă, alt dispozitiv, întoarcerea la ea, miezul nopții. */
 export function laSchimbare(f: () => void) {
   window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'jurnal' || e.key === 'citite') f(); });
+  window.addEventListener('date-aduse', f); // sincronizarea, din fila asta
   window.addEventListener('pageshow', (e) => { if (e.persisted) f(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) f(); });
   // Nu un singur ceas până la miezul nopții: acela stă pe loc cât doarme laptopul

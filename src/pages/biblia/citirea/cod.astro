@@ -1,0 +1,344 @@
+---
+/** „Dispozitivele tale”: codul personal, prin care citirile și notițele ajung pe toate dispozitivele. */
+import Base from '../../../layouts/Base.astro';
+---
+
+<Base title="Dispozitivele tale" headerTitle="Dispozitivele tale" backHref="/biblia/citirea/" activeTab="biblia" maxWidth="full" hideBottomNav={true}>
+  <div slot="banda" class="banda registru h-2"></div>
+
+  <div class="cod-lat pt-5 pb-10">
+    <p id="cod-blocat">Pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat.</p>
+    <p id="cod-mesaj" class="cod-mesaj" role="status" tabindex="-1"></p>
+
+    <!-- Fără cod -->
+    <div id="cod-fara" class="cod-coloane" hidden>
+      <form id="cod-form" method="post">
+        <h2 class="titlu cod-titlu">Adu-ți istoricul aici</h2>
+        <p class="mt-2">Codul e pe dispozitivul unde l-ai creat, în Citirea ta, la „Dispozitivele tale”.</p>
+        <label for="cod-camp">Codul tău personal</label>
+        <!-- Fără `name`: nici dacă scriptul ar cădea, codul nu pleacă odată cu formularul -->
+        <input id="cod-camp" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="cod-camp-nota cod-camp-eroare" />
+        <p id="cod-camp-eroare" class="cod-eroare" role="alert"></p>
+        <p id="cod-camp-nota" class="cod-nota">Scrie doar codul tău. Citirile și notițele de aici se adaugă la el, iar cine îl are le poate vedea.</p>
+        <button class="cod-buton" type="submit" data-acesta="Conectează"></button>
+        <h3 class="titlu cod-titlu-mic">Ce se întâmplă apoi</h3>
+        <p class="mt-1.5">Citirile și notițele de pe celelalte dispozitive apar aici, iar cele de aici se adaugă la ele. Nu se înlocuiește și nu se pierde nimic.</p>
+      </form>
+      <section id="cod-nou">
+        <h2 class="titlu cod-titlu">N-ai încă un cod?</h2>
+        <p class="mt-2">Creează-l o singură dată, pe dispozitivul pe care citești cel mai des. Pe celelalte doar îl scrii.</p>
+        <p class="mt-2">Nu trebuie cont, nici adresă de e-mail. Citirile și notițele se criptează aici, înainte să plece, așa că serverul nu le poate citi.</p>
+        <p id="cod-nou-eroare" class="cod-eroare" role="alert"></p>
+        <button id="cod-creeaza" class="cod-buton" data-fel="linie" type="button">Creează un cod</button>
+      </section>
+    </div>
+
+    <!-- Cod ales, dar serverul n-a răspuns încă -->
+    <section id="cod-asteapta" class="cod-ingust" hidden>
+      <h2 class="titlu cod-titlu">Codul nu e gata încă</h2>
+      <p class="mt-2"><span id="cod-asteapta-dece"></span> Citirile și notițele rămân aici, ca până acum. Aplicația mai încearcă singură.</p>
+      <button id="cod-reincearca" class="cod-buton" type="button">Încearcă din nou</button>
+      <button id="cod-renunta" class="cod-legatura" type="button">Renunță la cod</button>
+    </section>
+
+    <!-- Conectat -->
+    <div id="cod-are" class="cod-coloane" hidden>
+      <section aria-labelledby="cod-al-tau">
+        <h2 id="cod-al-tau" class="titlu cod-titlu">Codul tău</h2>
+        <p class="mt-2">Pe celălalt dispozitiv, scanează-l cu camera, sau deschide Citirea ta, apoi „Dispozitivele tale”, și scrie-l acolo. Îl pui o singură dată.</p>
+        <svg id="cod-qr" role="img" aria-label="Cod QR cu codul tău personal" shape-rendering="crispEdges"><path></path></svg>
+        <p id="cod-text"></p>
+        <button id="cod-copiaza" class="cod-buton" type="button"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span><span id="cod-copiaza-text" aria-live="polite">Copiază codul</span></button>
+        <p class="mt-4">Codul e singura cheie: cine îl are poate citi tot, și citirile, și notițele. Nu-l da nimănui.</p>
+        <p class="mt-2">Păstrează-l undeva sigur, în managerul de parole sau pe hârtie, acasă. Dacă pierzi și codul, și toate dispozitivele, istoricul nu se mai poate recupera.</p>
+      </section>
+
+      <div class="cod-fapte">
+        <section>
+          <h2 class="titlu cod-titlu">Sincronizarea</h2>
+          <p id="cod-stare" class="mt-2" role="status"></p>
+          <p id="cod-dece" class="cod-nota mt-1" hidden></p>
+          <button id="cod-acum" class="cod-legatura" type="button">Sincronizează acum</button>
+          <p class="cod-nota">Se face singură, la câteva secunde după ce citești sau scrii o notiță. Fără internet, totul rămâne aici și pleacă atunci când revine.</p>
+        </section>
+
+        <section class="cod-hotar">
+          <button id="cod-pleaca" class="cod-legatura" type="button" aria-expanded="false" aria-controls="cod-pleaca-panou" data-acesta="Deconectează"></button>
+          <div id="cod-pleaca-panou" hidden>
+            <p>Codul se uită de aici. Pe server și pe celelalte dispozitive nu se schimbă nimic. Ce faci cu citirile și notițele de aici?</p>
+            <button id="cod-pastreaza" class="cod-buton" data-fel="linie" type="button">Deconectează și păstrează-le</button>
+            <p class="cod-nota">Rămân aici, la vedere pentru oricine deschide aplicația în browserul ăsta.</p>
+            <button id="cod-goleste" class="cod-buton" data-fel="linie" type="button">Deconectează și șterge-le de aici</button>
+            <p class="cod-nota">Se șterg doar de aici. Le ai în continuare pe celelalte dispozitive și pe server. Potrivit pentru calculatorul de la serviciu sau pentru unul pe care nu-l mai folosești.</p>
+            <p id="cod-pleaca-eroare" class="cod-eroare" role="alert"></p>
+            <button class="cod-legatura cod-inchide" type="button">Renunță</button>
+          </div>
+        </section>
+
+        <section class="cod-hotar">
+          <button id="cod-sterge" class="cod-legatura" data-fel="rosu" type="button" aria-expanded="false" aria-controls="cod-sterge-panou">Șterge istoricul de pe server</button>
+          <div id="cod-sterge-panou" hidden>
+            <p>Se șterge tot ce e pe server pentru codul ăsta, iar codul nu mai merge pe niciun dispozitiv. Nu se poate anula.</p>
+            <p class="mt-2">Citirile și notițele rămân pe fiecare dispozitiv, așa cum sunt acum, dar nu se mai adună între ele. Dacă te răzgândești, creezi un cod nou.</p>
+            <p class="cod-nota mt-2">Serverul ține și copii de siguranță, care dispar singure în cel mult 30 de zile. În ele textul e criptat, ca peste tot pe server.</p>
+            <p id="cod-sterge-eroare" class="cod-eroare" role="alert"></p>
+            <button id="cod-sterge-da" class="cod-buton" data-fel="rosu" type="button">Șterge definitiv de pe server</button>
+            <button class="cod-legatura cod-inchide" type="button">Renunță</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</Base>
+
+<style>
+  :global(#antet > div), .cod-lat { max-width: 67.5rem; margin-inline: auto; }
+  .cod-coloane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem 4rem; }
+  [hidden] { display: none !important; }
+  .cod-ingust { max-width: 34rem; }
+  @media (min-width: 56rem) { .cod-coloane { grid-template-columns: 7fr 6fr; padding-top: 0.75rem; } }
+
+  .cod-titlu { font-size: 1.6rem; line-height: 1.15; color: var(--color-primary); }
+  .cod-titlu-mic { margin-top: 1.75rem; font-size: 1.25rem; color: var(--color-primary); }
+  .cod-nota { font-size: 0.95rem; line-height: 1.45; color: var(--color-on-surface-variant); }
+  .cod-mesaj:not(:empty) { max-width: 60ch; margin-bottom: 1.25rem; font-weight: 600; outline: none; }
+  .cod-eroare:not(:empty) { margin: 0.6rem 0; color: var(--rubrica); font-weight: 600; }
+
+  .cod-buton { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; max-width: 26rem; min-height: 3rem; margin-top: 1rem; padding: 0.4rem 1rem; border-radius: 0.5rem; background: var(--color-primary); color: var(--color-surface); font-weight: 600; cursor: pointer; }
+  .cod-buton .material-symbols-outlined { font-size: 1.25rem; }
+  .cod-buton[data-fel="linie"] { background: none; color: var(--color-primary); border: 1px solid currentColor; }
+  .cod-buton[data-fel="rosu"] { background: var(--color-chinovar); color: var(--qr-fond); }
+  .cod-buton:disabled, .cod-legatura:disabled { opacity: 0.6; cursor: default; }
+  .cod-buton + .cod-nota { margin-top: 0.4rem; }
+  .cod-legatura { display: flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  .cod-legatura[data-fel="rosu"] { color: var(--color-chinovar); }
+  :global(.dark) .cod-legatura[data-fel="rosu"] { color: color-mix(in srgb, var(--color-chinovar) 45%, white); }
+
+  label { display: block; margin: 1.25rem 0 0.5rem; font-weight: 600; }
+  #cod-camp { width: 100%; max-width: 26rem; min-height: 3.5rem; padding: 0 0.75rem; border: 2px solid var(--color-primary); border-radius: 0.5rem; background: var(--color-surface); font-size: 1.2rem; }
+  #cod-camp-nota { max-width: 26rem; margin-top: 0.5rem; }
+
+  #cod-qr { display: block; width: 14rem; margin-top: 1.1rem; border-radius: 0.5rem; background: var(--qr-fond); fill: var(--qr-semne); }
+  #cod-text { margin-top: 0.9rem; font-size: clamp(1.15rem, 5.9vw, 1.45rem); font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; user-select: all; }
+  .cod-hotar { margin-top: 1rem; border-top: 1px solid var(--linie); padding-top: 0.35rem; }
+  .cod-hotar > div { padding-bottom: 0.5rem; }
+</style>
+
+<script>
+  import { arataCod, citesteCod, creeaza, deconecteaza, leaga, stergeDePeServer, type Motiv } from '../../../lib/sincronizare';
+  import { areDeTrimis, codul, mersul, noteazaEsec, schimbaMersul, sincronizeazaAcum } from '../../../lib/sincronizare-auto';
+  import { candva, DE_CE, golesteDispozitivul } from '../../../lib/sincronizare-ecran';
+  import { qrSvg } from '../../../lib/qr';
+  import { tinut } from '../../../lib/memorie';
+
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const camp = el<HTMLInputElement>('cod-camp');
+  const o = () => ({ memorie: localStorage });
+
+  const acesta = matchMedia('(min-width: 56rem) and (pointer: fine)').matches ? 'calculatorul ăsta' : 'dispozitivul ăsta';
+  document.querySelectorAll<HTMLElement>('[data-acesta]').forEach((e) => { e.textContent = `${e.dataset.acesta} ${acesta}`; });
+
+  const mesaj = (text: string, focus = false) => {
+    el('cod-mesaj').textContent = text;
+    if (focus) { el('cod-mesaj').focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }
+  };
+
+  let desenat = ''; // codul din QR
+  let desenata = false, eraOprit = false;
+  let lucreaza = false; // o apăsare în curs: starea de pe ecran o scrie ea
+
+  function arata() {
+    const s = codul();
+    const are = !!s?.cod && !s.oprit;
+    const gata = are && !s.inCreare;
+    el('cod-fara').hidden = are;
+    el('cod-asteapta').hidden = !are || gata;
+    el('cod-are').hidden = !gata;
+    // La prima desenare, mesajul despre codul scanat are întâietate; mai târziu, vestea ștergerii
+    if (s?.oprit && !eraOprit && (desenata || !el('cod-mesaj').textContent)) {
+      mesaj('Istoricul de pe server a fost șters de pe alt dispozitiv, iar codul vechi nu mai merge. Citirile și notițele de aici au rămas. Dacă vrei din nou sincronizare, creează un cod nou.');
+    }
+    eraOprit = !!s?.oprit;
+    desenata = true;
+
+    const cod = gata ? s.cod! : '';
+    if (cod !== desenat) {
+      desenat = cod;
+      el('cod-text').textContent = cod && arataCod(cod);
+      const { cadru, desen } = cod ? qrSvg(`${location.origin}/biblia/citirea/cod/#cod=${cod}`) : { cadru: '0 0 1 1', desen: '' };
+      el('cod-qr').setAttribute('viewBox', cadru);
+      el('cod-qr').firstElementChild!.setAttribute('d', desen);
+      inchidePanourile();
+    }
+
+    const m = mersul();
+    el('cod-asteapta-dece').textContent = m.motiv ? DE_CE[m.motiv] : '';
+    if (lucreaza) return;
+    el('cod-stare').textContent = m.reusit ? `Sincronizat ${candva(m.reusit)}.` : m.motiv ? 'Încă nu s-a sincronizat.' : 'Se sincronizează…';
+    const dece = m.motiv ? DE_CE[m.motiv]
+      : m.preaMari ? `${m.preaMari === 1 ? 'O notiță e prea lungă și rămâne' : `${m.preaMari} notițe sunt prea lungi și rămân`} doar pe dispozitivul ăsta.`
+      : '';
+    el('cod-dece').textContent = dece;
+    el('cod-dece').hidden = !dece;
+  }
+
+  /** Butonul apăsat stă oprit cât lucrează, ca două apăsări să nu facă două lucruri */
+  async function cuButonul(b: HTMLButtonElement, f: () => Promise<void>) {
+    if (b.disabled) return;
+    b.disabled = true;
+    try { await f(); } finally { b.disabled = false; arata(); }
+  }
+
+  // ── Fără cod ──
+
+  async function dupaConectare(text: string) {
+    schimbaMersul(null);
+    arata();
+    mesaj(text, true);
+    await sincronizeazaAcum();
+    arata();
+  }
+
+  async function creeazaCod() {
+    el('cod-nou-eroare').textContent = '';
+    const r = await creeaza(o());
+    if (r.ok) return dupaConectare('Codul e gata. Păstrează-l undeva sigur, apoi pune-l pe celelalte dispozitive.');
+    if (codul()?.inCreare) noteazaEsec(r.motiv);
+    else el('cod-nou-eroare').textContent = DE_CE[r.motiv];
+  }
+  el('cod-creeaza').addEventListener('click', (e) => cuButonul(e.currentTarget as HTMLButtonElement, creeazaCod));
+  el('cod-reincearca').addEventListener('click', (e) => cuButonul(e.currentTarget as HTMLButtonElement, creeazaCod));
+  el('cod-renunta').addEventListener('click', () => {
+    deconecteaza(localStorage);
+    schimbaMersul(null);
+    mesaj('');
+    arata();
+  });
+
+  el('cod-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    cuButonul(el('cod-form').querySelector('button')!, async () => {
+      const eroare = (m: Motiv) => { el('cod-camp-eroare').textContent = DE_CE[m]; camp.focus(); };
+      el('cod-camp-eroare').textContent = '';
+      const r = await leaga(o(), camp.value);
+      if (!r.ok) return eroare(r.motiv);
+      camp.value = '';
+      await dupaConectare('Conectat. Citirile și notițele de aici se adună cu cele de pe celelalte dispozitive.');
+    });
+  });
+  camp.addEventListener('input', () => { el('cod-camp-eroare').textContent = ''; });
+
+  // ── Conectat ──
+
+  el('cod-copiaza').addEventListener('click', async () => {
+    let text = 'Copiat';
+    try {
+      await navigator.clipboard.writeText(arataCod(codul()!.cod!));
+    } catch { // fără voie: rămâne selectat, pentru meniul telefonului sau Ctrl+C
+      getSelection()!.selectAllChildren(el('cod-text'));
+      text = 'Codul e selectat, copiază-l tu';
+    }
+    el('cod-copiaza-text').textContent = text;
+    setTimeout(() => { el('cod-copiaza-text').textContent = 'Copiază codul'; }, 4000);
+  });
+
+  el('cod-acum').addEventListener('click', (e) => cuButonul(e.currentTarget as HTMLButtonElement, async () => {
+    lucreaza = true;
+    el('cod-stare').textContent = 'Se sincronizează…';
+    el('cod-dece').hidden = true;
+    try { await sincronizeazaAcum(); } finally { lucreaza = false; }
+  }));
+
+  const PANOURI = ['cod-pleaca', 'cod-sterge'];
+  function inchidePanourile() {
+    for (const p of PANOURI) {
+      el(p).setAttribute('aria-expanded', 'false');
+      el(`${p}-panou`).hidden = true;
+      el(`${p}-eroare`).textContent = '';
+    }
+    faraIntrebare = true;
+    el('cod-goleste').textContent = GOLESTE;
+  }
+  const GOLESTE = el('cod-goleste').textContent!;
+  let faraIntrebare = true;
+  for (const p of PANOURI) {
+    el(p).addEventListener('click', () => {
+      const deschide = el(`${p}-panou`).hidden;
+      inchidePanourile();
+      el(p).setAttribute('aria-expanded', String(deschide));
+      el(`${p}-panou`).hidden = !deschide;
+    });
+    el(`${p}-panou`).querySelector('.cod-inchide')!.addEventListener('click', () => { inchidePanourile(); el(p).focus(); });
+  }
+
+  function pleaca(text: string) {
+    deconecteaza(localStorage);
+    schimbaMersul(null);
+    arata();
+    mesaj(text, true);
+  }
+  el('cod-pastreaza').addEventListener('click', () => pleaca('Deconectat. Citirile și notițele au rămas aici.'));
+  el('cod-goleste').addEventListener('click', (e) => cuButonul(e.currentTarget as HTMLButtonElement, async () => {
+    if (faraIntrebare) {
+      // Întâi pleacă pe server ce e doar aici; dacă nu se poate, se spune înainte să se piardă
+      const r = await sincronizeazaAcum();
+      if (!codul()?.cod) return; // șters între timp de pe alt dispozitiv: aici e singura copie
+      const pierde = [
+        (!r.ok || mersul().ramase || await areDeTrimis()) && 'Ce ai citit sau ai scris aici în ultima vreme poate să nu fi ajuns pe server.',
+        tinut('notite-ciorne') && 'Ai aici o notiță începută și nesalvată.',
+      ].filter(Boolean);
+      if (pierde.length) {
+        faraIntrebare = false;
+        el('cod-pleaca-eroare').textContent = `${pierde.join(' ')} Dacă ștergi acum, se pierde.`;
+        el('cod-goleste').textContent = 'Șterge oricum de aici';
+        return;
+      }
+    }
+    deconecteaza(localStorage);
+    golesteDispozitivul();
+    pleaca('Deconectat. Citirile și notițele s-au șters de aici.');
+  }));
+
+  el('cod-sterge-da').addEventListener('click', (e) => cuButonul(e.currentTarget as HTMLButtonElement, async () => {
+    el('cod-sterge-eroare').textContent = '';
+    const r = await stergeDePeServer(o());
+    if (!r.ok) { el('cod-sterge-eroare').textContent = `${DE_CE[r.motiv]} Nu s-a șters nimic.`; return; }
+    schimbaMersul(null);
+    arata();
+    mesaj('Istoricul s-a șters de pe server. Citirile și notițele au rămas aici.', true);
+  }));
+
+  // ── Codul venit din legătura QR: se pune în căsuță, dar conectarea o hotărăște omul ──
+
+  function dinLegatura() {
+    const w = window as any;
+    w.__iaCodul();
+    const adus: string | undefined = w.__codDinLegatura;
+    delete w.__codDinLegatura;
+    if (adus === undefined) return;
+    const cod = citesteCod(adus);
+    const s = codul();
+    if (!cod) mesaj('Legătura nu are un cod întreg. Scanează din nou sau scrie codul cu mâna.');
+    else if (s?.cod && !s.oprit && !s.inCreare) {
+      mesaj(s.cod === cod ? 'Dispozitivul ăsta e deja conectat la codul ăsta.'
+        : 'Dispozitivul ăsta e conectat la alt cod. Ca să treci la cel nou, deconectează-l întâi, apoi scanează din nou.');
+    } else {
+      if (s?.inCreare) { deconecteaza(localStorage); schimbaMersul(null); }
+      camp.value = arataCod(cod);
+      mesaj('Codul scanat e pus mai jos. Conectează-te doar dacă e codul tău, de pe un dispozitiv al tău.');
+      arata();
+    }
+  }
+
+  let merge = true;
+  try { localStorage.getItem('sincronizare'); } catch { merge = false; }
+  if (merge) {
+    el('cod-blocat').hidden = true;
+    dinLegatura();
+    arata();
+    window.addEventListener('hashchange', dinLegatura);
+    window.addEventListener('sincronizare-stare', arata);
+    window.addEventListener('storage', (e) => { if (e.key === null || e.key.startsWith('sincronizare')) arata(); });
+    setInterval(() => { if (!document.hidden) arata(); }, 30_000); // „acum” devine „azi, la…”
+  }
+</script>

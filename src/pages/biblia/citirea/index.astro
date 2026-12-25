@@ -59,7 +59,10 @@ import { TINTE } from '../../../lib/plan-citire';
           <p id="ct-psalmi" class="ct-nota mt-3"></p>
         </section>
 
-        <a class="ct-istoric" href="/biblia/citirea/istoric/">Istoricul pe zile <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a>
+        <nav class="ct-randuri" aria-label="Mai departe">
+          <a class="ct-istoric" href="/biblia/citirea/istoric/">Istoricul pe zile <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a>
+          <a id="ct-dispozitive" href="/biblia/citirea/cod/"><span>Dispozitivele tale <span id="ct-sincronizat" class="ct-nota"></span></span> <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a>
+        </nav>
       </div>
       <div class="ct-lateral"><IstoricCitire maxim={6} /></div>
     </div>
@@ -109,12 +112,16 @@ import { TINTE } from '../../../lib/plan-citire';
   .parcurs-bara { height: 8px; margin-top: 0.3rem; border-radius: 3px; background: var(--linie); }
   .parcurs-bara i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
 
-  .ct-istoric { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; border-block: 1px solid var(--linie); color: var(--color-primary); }
+  .ct-randuri { border-bottom: 1px solid var(--linie); }
+  .ct-randuri > a { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; padding-block: 0.4rem; border-top: 1px solid var(--linie); color: var(--color-primary); }
+  #ct-sincronizat { display: block; }
 </style>
 
 <script>
   import { START } from '../../../lib/plan-citire';
   import { cate, dateDinPagina, minute, minuteTinta, procente, socoteste, ziua, type Intrare } from '../../../lib/citirea-ui';
+
+  import { peScurt } from '../../../lib/sincronizare-ecran';
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const c = (window as any).__citite;
@@ -211,8 +218,11 @@ import { TINTE } from '../../../lib/plan-citire';
       const psalmi = [...citite].filter((k) => k.startsWith('psalmi/')).length;
       el('ct-psalmi').textContent = `Psalmii nu intră în ținte${psalmi ? `: ${psalmi === 1 ? 'unul citit' : `${psalmi} citiți`} separat` : ''}.${
         real.inceput ? '' : ` Capitolele se numără de pe ${inceputul}.`}`;
+      el('ct-sincronizat').textContent = peScurt();
       el('ct').hidden = false;
     }
+    window.addEventListener('sincronizare-stare', () => { el('ct-sincronizat').textContent = peScurt(); });
+    window.addEventListener('storage', (e) => { if (e.key?.startsWith('sincronizare')) el('ct-sincronizat').textContent = peScurt(); });
 
     cursor.addEventListener('input', () => { incercat = Number(cursor.value); arata(); });
     el('ct-inapoi').addEventListener('click', () => { incercat = undefined; arata(); cursor.focus(); });

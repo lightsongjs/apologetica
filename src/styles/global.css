@@ -36,6 +36,9 @@ html {
   --rubrica: #a5301c;
   --linie: #d3dbe2;
   --inel-stea: #ffffff;
+  /* Codul QR rămâne închis pe deschis și noaptea: altfel unele camere nu-l citesc */
+  --qr-fond: #ffffff;
+  --qr-semne: #12305f;
   -webkit-tap-highlight-color: transparent;
   color-scheme: light;
   scroll-padding-top: 5rem;
