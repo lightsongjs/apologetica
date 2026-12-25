@@ -98,6 +98,9 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin
   if (url.origin !== self.location.origin) return;
 
+  // The API never goes through the cache, in either direction
+  if (url.pathname.startsWith('/api/')) return;
+
   lastRequest = Date.now();
 
   if (request.mode === 'navigate') {

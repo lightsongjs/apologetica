@@ -1,0 +1,14 @@
+# Doar pentru comenzile `wrangler d1 ... -c wrangler.d1.toml` (tabelele sincronizării).
+#
+# Fișierul NU se numește wrangler.toml și nu are `pages_build_output_dir` intenționat: altfel ar deveni
+# sursa de adevăr a proiectului Pages și ar înlocui setările din panoul Cloudflare. Legătura `DB` a
+# site-ului se pune din panou: Settings → Bindings → D1 database → DB.
+name = "apologetica-sync"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "apologetica-sync"
+# DE ÎNLOCUIT cu id-ul dat de `wrangler d1 create apologetica-sync`. Cât e zero, merge doar local (--local).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

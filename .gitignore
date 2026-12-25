@@ -31,3 +31,6 @@ CONTENT-INDEX.json
 CONTENT-GRAPH.json
 TAXONOMY.json
 VALIDATION-REPORT.md
+
+# wrangler (local)
+.wrangler/
