@@ -4,11 +4,11 @@
 # sursa de adevăr a proiectului Pages și ar înlocui setările din panoul Cloudflare. Legătura `DB` a
 # site-ului se pune din panou: Settings → Bindings → D1 database → DB.
 name = "apologetica-sync"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-02-28"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "apologetica-sync"
-# DE ÎNLOCUIT cu id-ul dat de `wrangler d1 create apologetica-sync`. Cât e zero, merge doar local (--local).
-database_id = "00000000-0000-0000-0000-000000000000"
+# Baza din contul Cloudflare al site-ului. Id-ul nu e secret: fără logare în cont nu folosește la nimic.
+database_id = "4a2b4114-16e5-461d-bc00-6c9b93d6caae"
 migrations_dir = "migrations"

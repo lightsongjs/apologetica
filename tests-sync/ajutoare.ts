@@ -55,6 +55,7 @@ export async function server() {
 export type Server = Awaited<ReturnType<typeof server>>;
 
 const PORT = 8791;
+const ID = readFileSync('wrangler.d1.toml', 'utf8').match(/^database_id = "(.+)"/m)![1];
 export const SITE = `http://localhost:${PORT}`;
 
 /** `wrangler pages dev` peste un folder, cu D1 local ținut în `stare`; nimic din contul Cloudflare */
@@ -63,8 +64,8 @@ export async function emulator(site: string, stare: string) {
   await assert.rejects(fetch(SITE), `portul ${PORT} e ocupat de altcineva`);
   const m = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'apologetica-sync', '--local', '-c', 'wrangler.d1.toml', '--persist-to', stare], { env, encoding: 'utf8' });
   assert.equal(m.status, 0, m.stdout + m.stderr);
-  const w = spawn('node_modules/.bin/wrangler', ['pages', 'dev', site, '--port', String(PORT), '--compatibility-date', '2026-12-01',
-    '--d1', 'DB=00000000-0000-0000-0000-000000000000', '--persist-to', stare], { env, detached: true });
+  const w = spawn('node_modules/.bin/wrangler', ['pages', 'dev', site, '--port', String(PORT), '--compatibility-date', '2026-02-28', // ca proiectul Pages
+    '--d1', `DB=${ID}`, '--persist-to', stare], { env, detached: true });
   let jurnal = '';
   for (const f of [w.stdout, w.stderr]) f.on('data', (d) => { jurnal += d; });
   for (let i = 0; ; i++) {
