@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { retea } from '../functions/api/sync';
+import { LIMITE, retea } from '../functions/api/sync';
 import { server, type Server } from './ajutoare';
 
 let s: Server;
@@ -97,6 +97,7 @@ test('ștergerea: 410 pentru toți, și la recreare; conținutul dispare', async
 
 test('limitele: coduri pe rețea și pe zi, scrieri pe zi, mărimea contului', async () => {
   const din = (ip: string) => cere('PUT', cheie(), undefined, { 'CF-Connecting-IP': ip });
+  s.limite({ creariRetea: 5 });
   const r = await Promise.all(Array.from({ length: 9 }, (_, i) => din(`10.0.0.${i}`)));
   assert.equal(r.filter((x) => x.status === 200).length, 5);
   assert.equal(r.filter((x) => x.status === 429).length, 4);
@@ -112,7 +113,7 @@ test('limitele: coduri pe rețea și pe zi, scrieri pe zi, mărimea contului', a
   const [a, b] = [id(), id()];
   assert.equal((await trimite(k, [{ id: a, baza: 0, date: 'A' }, { id: b, baza: 0, date: 'A' }])).refuz, undefined);
   let x = await trimite(k, [{ id: a, baza: 1, date: 'B' }, { id: b, baza: 2, date: 'B' }]);
-  assert.deepEqual([x.refuz, x.acceptate, x.inregistrari.length], ['zi', [], 2], 'citirea merge și când scrierea e oprită');
+  assert.deepEqual([x.refuz, x.acceptate, x.inregistrari.length], ['cont', [], 2], 'citirea merge și când scrierea e oprită');
   assert.equal((await trimite(k, [{ id: a, baza: 1, date: 'B' }])).acceptate.length, 1);
   await s.db.prepare("UPDATE conturi SET zi = '2020-01-01'").run();
   assert.equal((await trimite(k, [{ id: b, baza: 2, date: 'B' }])).acceptate.length, 1, 'a doua zi se poate iar');
@@ -123,7 +124,62 @@ test('limitele: coduri pe rețea și pe zi, scrieri pe zi, mărimea contului', a
   s.limite({ octeti: 5 });
   assert.equal((await trimite(k, [{ id: id(), baza: 0, date: 'AAAAAA' }])).refuz, 'plin');
   s.limite({ scriseZi: 1 });
-  assert.equal((await trimite(await cont(), [{ id: id(), baza: 0, date: 'A' }])).refuz, 'zi');
+  assert.equal((await trimite(await cont(), [{ id: id(), baza: 0, date: 'A' }])).refuz, 'site');
+  s.limite({ scriseRetea: 1 });
+  const acasa = { 'CF-Connecting-IP': '10.9.9.1' }, k2 = await cont();
+  const una = () => ({ cursor: 0, trimise: [{ id: id(), baza: 0, date: 'A' }] });
+  assert.equal((await cere('POST', k2, una(), acasa)).refuz, undefined);
+  assert.equal((await cere('POST', k2, una(), acasa)).refuz, 'retea');
+  assert.equal((await cere('POST', k2, una())).acceptate.length, 1, 'din altă rețea merge');
+});
+
+test('o singură rețea nu poate opri site-ul, iar limitele costă puțin', async () => {
+  let citite = 0, scrise = 0;
+  const DB = s.db;
+  s.env.DB = { prepare: (q: string) => DB.prepare(q), batch: async (p: any) => {
+    const r = await DB.batch(p);
+    for (const x of r) { citite += x.meta.rows_read; scrise += x.meta.rows_written; }
+    return r;
+  } } as any;
+  const cat = async (f: () => Promise<any>) => { citite = scrise = 0; const r = await f(); return { r, citite, scrise }; };
+  const ip = { 'CF-Connecting-IP': '203.0.113.7' };
+  const lot = (n = 100) => Array.from({ length: n }, () => ({ id: id(), baza: 0, date: 'A'.repeat(400) }));
+  const post = (k: string, cursor: number, trimise: any[] = []) => cere('POST', k, { cursor, trimise }, ip);
+  try {
+    let total = 0, randuri = 0;
+    const chei: string[] = [];
+    for (let c = 0; c < 6; c++) {
+      const k = cheie();
+      assert.equal((await cere('PUT', k, undefined, ip)).status, 200);
+      chei.push(k);
+      for (let l = 0; l < 31; l++) {
+        const x = await cat(() => post(k, 1e2 * l, lot()));
+        total += x.r.acceptate.length;
+        randuri += x.scrise;
+        if (x.r.refuz) break;
+      }
+    }
+    assert.equal(total, 4000);
+    const altul = await cont();
+    assert.equal((await trimite(altul, lot(1))).acceptate.length, 1, 'cititorul din altă rețea nu simte nimic');
+
+    const intreaba = await cat(() => post(chei[0], 3000));
+    const pagina = await cat(() => post(chei[0], 0));
+    const una = await cat(() => trimite(altul, lot(1), 1));
+    const rele = await cat(() => post(chei[0], 0, lot().map((x) => ({ ...x, baza: 9 }))));
+    s.limite({ cereriRetea: 3 });
+    const refuzata = await cat(async () => { await post(chei[0], 0); return post(chei[0], 0); });
+    const oprita = await cat(() => post(chei[0], 0));
+    assert.equal(refuzata.r.eroare, 'prea-multe-cereri');
+    assert.equal((await post(chei[0], 3000)).status, 200, 'la zi fiind, răspunsul vine și peste limită');
+    const nr = ({ citite, scrise }: any) => `${citite} citite, ${scrise} scrise`;
+    console.log(`  rânduri D1: întrebare ${nr(intreaba)}; pagină de 200 ${nr(pagina)}; o înregistrare ${nr(una)}; 100 de baze greșite ${nr(rele)}; refuzată ${nr(oprita)}; 4000 de înregistrări ${randuri} scrise`);
+    assert.ok(intreaba.citite < 10 && intreaba.scrise === 0);
+    assert.ok(pagina.citite < 650);
+    assert.ok(una.scrise <= 7);
+    assert.ok(oprita.citite < 10 && oprita.scrise === 0);
+    assert.ok(Math.max(rele.citite, pagina.citite) * LIMITE.cereriRetea < 5_000_000 / 3, 'o rețea nu ia nici o treime din citirile zilei');
+  } finally { s.env.DB = DB; }
 });
 
 test('cererile greșite sunt refuzate înainte de baza de date, fără amănunte', async () => {
@@ -163,7 +219,8 @@ test('timpul de calcul al serverului, la cea mai mare cerere', async () => {
   // Baza de date nu intră în cei 10 ms ai planului gratuit; se măsoară tot restul
   const pagina = Array.from({ length: 200 }, (_, i) => ({ id: id(), rev: i + 1, date: 'A'.repeat(2000), nou: 0, capat: 200 }));
   const DB = s.env.DB, i: any = { bind: () => i };
-  s.env.DB = { prepare: () => i, batch: async () => [[], [], [], [{ rev: 200, sters: 0, scris: 1, ramase: 0 }], pagina, []].map((results) => ({ results })) } as any;
+  s.env.DB = { prepare: () => i, batch: async (p: any[]) => (p.length === 3 ? [[], [], [{ nr: 1, rev: 200, sters: 0, epoca: '', cereri: 1 }]]
+    : [[], [], [], [{ rev: 300, sters: 0, scris: 1, ramase: 0 }], pagina, [{ rev: 200 }]]).map((results) => ({ results })) } as any;
   try {
     const k = cheie(), corp = JSON.stringify({ cursor: 0, trimise: Array.from({ length: 100 }, () => ({ id: id(), baza: 0, date: 'A'.repeat(2400) })) });
     const cat: number[] = [];

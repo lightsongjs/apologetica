@@ -1,5 +1,6 @@
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { canonic, creeaza, deconecteaza, leaga, sincronizeaza, stare, stergeDePeServer, type Optiuni } from '../src/lib/sincronizare';
 import { dupaId, intrare, Memorie, notita, ora, server, zaruri, type Server } from './ajutoare';
 
@@ -251,10 +252,104 @@ test('memorie golită pe jumătate, bază de date dată înapoi, limită de scri
 
   s.limite({ scriseCont: 0 });
   a.memorie.pune('jurnal', [...a.memorie.json('jurnal'), intrare('nou')]);
-  assert.equal(((await sincronizeaza(a)) as any).motiv, 'limita-zi');
+  assert.equal(((await sincronizeaza(a)) as any).motiv, 'limita-cont');
   delete s.env.LIMITE_SYNC;
   await bine(a); await bine(b);
   assert.equal(date(a), date(b));
+});
+
+test('baza dată înapoi și scrisă apoi de alt dispozitiv: după schimbarea epocii, toate ajung la fel', async () => {
+  const { d: [a, b] } = await pereche();
+  a.memorie.pune('jurnal', [intrare('vechi')]);
+  await bine(a); await bine(b);
+  const nr = (await s.db.prepare('SELECT max(nr) AS n FROM conturi').first()).n;
+  a.memorie.pune('jurnal', [intrare('vechi'), intrare('a1', 1), intrare('a2', 2)]);
+  a.memorie.pune('notite', [notita('n', 'doar pe a', ora(1))]);
+  await bine(a);
+  await s.db.prepare('DELETE FROM inregistrari WHERE cont = ? AND rev > 1').bind(nr).run();
+  await s.db.prepare('UPDATE conturi SET rev = 1 WHERE nr = ?').bind(nr).run();
+  // b scrie peste reviziile pierdute: cursorul lui a pare din nou bun
+  b.memorie.pune('jurnal', [...b.memorie.json('jurnal'), ...[3, 4, 5, 6].map((i) => intrare(`b${i}`, i))]);
+  await bine(b); await bine(a); await bine(b);
+  assert.notEqual(date(a), date(b), 'singure nu-și dau seama');
+  await s.db.prepare(/UPDATE conturi SET epoca = [^"]+/.exec(readFileSync('CLAUDE.md', 'utf8'))![0]).run();
+  await bine(a); await bine(b); await bine(a);
+  assert.equal(date(a), date(b));
+  assert.equal(a.memorie.json('jurnal').length, 7);
+  assert.deepEqual(texte(b), ['doar pe a']);
+  // De aici înainte, nimic de refăcut
+  const r = await bine(a);
+  assert.deepEqual([r.primite, r.trimise], [0, 0]);
+});
+
+test('serverul întoarce o variantă mai veche a unei notițe: textul nou rămâne; anularea și ștergerea trec', async () => {
+  const { d: [a, b] } = await pereche();
+  const nr = (await s.db.prepare('SELECT max(nr) AS n FROM conturi').first()).n;
+  a.memorie.pune('notite', [notita('n', 'vechi', ora(1))]);
+  await bine(a);
+  const { date: plic } = await s.db.prepare('SELECT date FROM inregistrari WHERE cont = ?').bind(nr).first();
+  a.memorie.pune('notite', [notita('n', 'nou', ora(2))]);
+  await bine(a); await bine(b);
+  await s.db.prepare('UPDATE inregistrari SET date = ?, rev = rev + 1 WHERE cont = ?').bind(plic, nr).run();
+  await s.db.prepare('UPDATE conturi SET rev = rev + 1 WHERE nr = ?').bind(nr).run();
+  for (const x of [a, b, a, b]) await bine(x);
+  assert.equal(date(a), date(b));
+  assert.equal(a.memorie.json('notite').find((n: any) => n.id === 'n').nota, 'nou');
+  assert.deepEqual(texte(a), ['nou', 'vechi'], 'nici cealaltă nu se aruncă');
+
+  // Ca notite.ts, cu ceasul rămas în urmă: `modificat` e cu 1 ms după cel văzut
+  const scrie = async (o: typeof a, schimbare: object) => {
+    o.memorie.pune('notite', o.memorie.json('notite').map((n: any) => (n.id === 'n' ? { ...n, sters: undefined, ...schimbare, modificat: new Date(Date.parse(n.modificat) + 1).toISOString() } : n)));
+    await bine(o); await bine(a); await bine(b);
+    assert.equal(date(a), date(b));
+    return a.memorie.json('notite').find((n: any) => n.id === 'n');
+  };
+  assert.equal((await scrie(b, { nota: 'vechi' })).nota, 'vechi', 'anulată: iar textul dinainte');
+  assert.equal((await scrie(b, { sters: true })).sters, true);
+  assert.equal((await scrie(a, {})).sters, undefined, 'ștergere anulată');
+  assert.equal(a.memorie.json('notite').length, 2, 'fără copii închipuite');
+});
+
+test('primul an întreg, dintr-o rețea, intră de la prima încercare; peste limite, motivul e cel adevărat', async () => {
+  await s.db.prepare('DELETE FROM zile').run();
+  let ip = '100.64.1.7';
+  const dinRetea = (async (u: any, i: any) => s.fetch(u, { ...i, headers: { ...i.headers, 'CF-Connecting-IP': ip } })) as any;
+  const [a, b, c] = [1, 2, 3].map(() => dispozitiv({ fetch: dinRetea }));
+  const r = await creeaza(a);
+  assert.ok(r.ok);
+  a.memorie.pune('jurnal', Array.from({ length: 1300 }, (_, i) => intrare(`e${i}`, i)));
+  a.memorie.pune('notite', Array.from({ length: 500 }, (_, i) => notita(`n${i}`, 'text '.repeat(40) + i, ora(i))));
+  await bine(a);
+  for (const x of [b, c]) { assert.ok((await leaga(x, r.cod)).ok); await bine(x); }
+  assert.equal(date(a), date(b));
+  assert.equal(date(a), date(c));
+  const folosit = await s.db.prepare("SELECT cereri, scrise FROM zile WHERE grup <> ''").first();
+  assert.equal(folosit.scrise, 1800);
+  assert.ok(folosit.cereri < 60, `${folosit.cereri} cereri numărate`);
+  await bine(a);
+  assert.equal((await s.db.prepare("SELECT cereri FROM zile WHERE grup <> ''").first()).cereri, folosit.cereri, 'o întrebare fără nimic nou nu se numără');
+
+  let n = 0;
+  const cu = async (l: object) => {
+    s.limite(l);
+    a.memorie.pune('jurnal', [...a.memorie.json('jurnal'), intrare(`nou${n++}`)]);
+    const x: any = await sincronizeaza(a);
+    return x.motiv ?? 'ok';
+  };
+  assert.equal(await cu({ scriseCont: 1800 }), 'limita-cont');
+  assert.equal(await cu({ scriseRetea: 1800 }), 'limita-retea');
+  assert.equal(await cu({ scriseZi: 1800 }), 'limita-site');
+  assert.equal(await cu({ cereriRetea: 1 }), 'prea-des');
+  assert.equal(await cu({ octeti: 1 }), 'plin');
+  s.limite({ scriseRetea: 1800 });
+  ip = '100.64.2.7';
+  await bine(a); // de pe altă rețea, chiar în aceeași zi
+  for (const [l, motiv] of [[{ creariRetea: 0 }, 'coduri-retea'], [{ creariZi: 0 }, 'coduri-site']] as const) {
+    s.limite(l);
+    const x = dispozitiv({ fetch: dinRetea });
+    assert.equal(((await creeaza(x)) as any).motiv, motiv);
+    assert.ok(stare(x.memorie)!.inCreare, 'încearcă singur mai târziu, cu același cod');
+  }
 });
 
 test('ce nu înțelege aplicația rămâne neatins; JSON stricat se pune deoparte', async () => {

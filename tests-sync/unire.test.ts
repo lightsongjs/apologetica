@@ -98,9 +98,14 @@ test('notița scrisă în două locuri: rămân ambele texte, cu aceeași copie 
   assert.equal(c4!.nota, 'telefon');
   // Ștearsă acolo, neatinsă aici: doar ștearsă
   assert.deepEqual(rezolvaNotita(baza, stearsa, b), [stearsa]);
-  // Ceas dat înapoi pe server: neatinsă aici, deci varianta de acolo e cea nouă
-  const inapoi = { ...baza, nota: 'altul', modificat: ora(0) };
-  assert.deepEqual(rezolvaNotita(baza, inapoi, b), [inapoi]);
+  // O urmare are mereu `modificat` mai mare, sau măcar egal; una mai veche e întoarsă din trecut și nu ia locul celei de aici
+  const urmare = { ...baza, nota: 'altul', modificat: ora(1) }, trecut = { ...urmare, modificat: ora(0) };
+  assert.deepEqual(rezolvaNotita(baza, urmare, b), [urmare]);
+  const [r5, c5] = rezolvaNotita(baza, trecut, b, Date.parse(ora(1)));
+  assert.deepEqual([r5, c5!.nota], [baza, 'altul']);
+  assert.deepEqual(rezolvaNotita(baza, { ...stearsa, modificat: ora(0) }, b, Date.parse(ora(1))), [baza]);
+  // Marcată aici ca trimisă, deci mai nouă decât urmarea: contează ora de la ultima sincronizare
+  assert.deepEqual(rezolvaNotita(trimisa, { ...urmare, modificat: ora(3) }, b, Date.parse(ora(1)))[0].nota, 'altul');
 });
 
 test('„Continuă”: fără oră e cel mai vechi, iar un ceas luat înainte nu blochează locul', () => {

@@ -11,7 +11,8 @@ CREATE TABLE conturi (
   zi       TEXT    NOT NULL DEFAULT '', -- ziua la care se referă `scrise`
   scrise   INTEGER NOT NULL DEFAULT 0,
   lot      TEXT    NOT NULL DEFAULT '', -- ultima cerere care a scris și câte înregistrări a scris
-  lot_nr   INTEGER NOT NULL DEFAULT 0
+  lot_nr   INTEGER NOT NULL DEFAULT 0,
+  epoca    TEXT    NOT NULL DEFAULT ''  -- schimbată după o restaurare: dispozitivele o iau de la capăt
 );
 
 -- Id-ul și conținutul vin gata criptate de pe dispozitiv.
@@ -24,12 +25,13 @@ CREATE TABLE inregistrari (
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX inregistrari_rev ON inregistrari (cont, rev);
 
--- Limitele zilnice. grup = '' numără tot site-ul; altfel, rețeaua de unde s-au creat coduri.
+-- Limitele zilnice. grup = '' numără tot site-ul; altfel, o rețea (hash care se schimbă zilnic).
 -- Rândurile zilelor trecute se șterg la prima creare de cod.
 CREATE TABLE zile (
   zi     TEXT    NOT NULL,
   grup   TEXT    NOT NULL,
   creari INTEGER NOT NULL DEFAULT 0,
   scrise INTEGER NOT NULL DEFAULT 0,
+  cereri INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (zi, grup)
 ) WITHOUT ROWID;

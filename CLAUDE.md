@@ -254,18 +254,29 @@ Readings, notes and „Continuă” can follow a 16-character personal code (`/b
 | `lib/qr.ts` | QR made on the device, never by an outside service |
 
 - After a sync that brought something, `date-aduse` and `notite-schimbate` fire on `window`. **Any screen showing readings must redraw on `date-aduse`** (`laSchimbare` already does). Code that writes readings, notes or the last place fires `jurnal-schimbat`, `notite-schimbate` or `ultima-schimbata`.
-- The code never goes in a path, query, log or other storage key. The QR link carries it after `#cod=`; the first script in `Base.astro` takes it out of the address at once, and the reader confirms before linking.
+- The code never goes in a path, query, log or other storage key. The QR link carries it after `#cod=`; the first script in `Base.astro` takes it out of the address at once, and the reader confirms before linking. The browser has already written the full link in its own history, which a page cannot clean. Accepted: the QR is for the reader's own phone, where the code is stored anyway; on someone else's computer the page asks to type it. Only a one-time token kept on the server would fix it, and that is not worth another endpoint.
+- An iPhone app on the home screen has its own storage, apart from Safari, where the camera opens links: the page says to type the code in the app.
+- Every write to a note must move `modificat` forward (`notite.ts` does): a server version with an older one is taken as a replay, and both texts are kept.
+- Daily limits are in `LIMITE` (`functions/api/sync.ts`): per code, per network, per site. A sync with nothing new writes nothing. Not preventable on the free plan: many networks together using up the site limit, or anyone using up the 100,000 function requests a day (refused requests count too).
 - The server does not know device names or how many there are: do not show them.
 - A 503, a missing API or no signal is normal: say it only on the code page.
 - Tests: `npm run test:sync` (library, server) and, after `npm run build`, `npm run test:ecrane` (screens, two browser profiles). Both use a local emulator on port 8791, so run them one after the other. `PORT=4333 npx playwright test …` uses another port for the rest.
 
 **Going live** (needs the site's Cloudflare account; only when the user asks):
 
-1. `npx wrangler d1 create apologetica-sync`, then put the id in `wrangler.d1.toml`
-2. `npx wrangler d1 migrations apply apologetica-sync --remote -c wrangler.d1.toml`
-3. Dashboard → the Pages project → Settings → Bindings → D1 database, name `DB`, for Production. A preview needs its own database, or none (it then answers 503)
-4. Deploy after the binding exists: bindings apply only to later deploys
-5. `curl -i -X POST https://<site>/api/sync` must answer 403 with `{"v":1,"eroare":"origine"}`; HTML means the function was not deployed. This does not test the database: create a code on the phone, link the laptop, mark a chapter, see it on the other one
+1. Node 22.19 or newer, for wrangler. The Pages build does not run wrangler
+2. `npx wrangler whoami`: the account must be the one that has this Pages project (with several, set `CLOUDFLARE_ACCOUNT_ID`). The free daily quotas (D1 100,000 rows written and 5 million read, 100,000 function requests) are shared with everything else in that account; if other projects there use much, lower the limits through `LIMITE_SYNC`
+3. `npx wrangler d1 create apologetica-sync`, then put the id in `wrangler.d1.toml`
+4. `npx wrangler d1 migrations apply apologetica-sync --remote -c wrangler.d1.toml`
+5. Dashboard → the Pages project → Settings → Bindings → D1 database, name `DB`, for Production. A preview needs its own database, or none (it then answers 503)
+6. Settings → Runtime → Fail open / closed → **Fail open**: with the daily requests used up, the site itself must keep working
+7. Deploy after the binding exists. Bindings, and the `LIMITE_SYNC` variable, apply only to later deploys: redeploy after every change
+8. `curl -i -X POST https://<site>/api/sync` must answer 403 with `{"v":1,"eroare":"origine"}`; HTML means the function was not deployed. This does not test the database: create a code on the phone, link the laptop, mark a chapter, see it on the other one
+
+**Restoring the database** (Time Travel keeps 7 days on the free plan, 30 on the paid one; the page about deleting says 7):
+
+1. `npx wrangler d1 time-travel restore apologetica-sync --timestamp=<time> -c wrangler.d1.toml`. It prints a bookmark that undoes it: keep it
+2. At once, or devices may stay different for good: `npx wrangler d1 execute apologetica-sync --remote -c wrangler.d1.toml --command "UPDATE conturi SET epoca = lower(hex(randomblob(8)))"`. Every device then starts over and sends back what the server lost. A note changed since the backup may appear twice, once with the old text; codes created since are gone, and their devices need a new one; histories deleted since are back on the server
 
 ### Rules
 

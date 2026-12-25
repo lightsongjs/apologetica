@@ -3,11 +3,12 @@
  * Serverul nu vede nici codul, nici conținutul. Clientul: src/lib/sincronizare.ts.
  *
  *   PUT     creează contul (repetarea e fără efect; un cont șters nu se recreează)
- *   POST    { cursor, trimise: [{ id, baza, date }] }  →  { cursor, maiSunt, inregistrari, acceptate, refuz?, acum }
+ *   POST    { cursor, trimise: [{ id, baza, date }] }  →  { cursor, maiSunt, inregistrari, acceptate, refuz?, acum, epoca }
  *   DELETE  șterge contul și tot conținutul
  *
  * O înregistrare se scrie doar dacă `baza` e chiar revizia ei de pe server (0 = nu există): cine a
  * pierdut cursa primește varianta nouă, o unește la el și trimite din nou.
+ * `epoca` se schimbă de mână după ce baza e dată înapoi dintr-o copie (CLAUDE.md): dispozitivele o iau de la capăt.
  */
 
 interface Rezultat { results: any[] }
@@ -15,14 +16,20 @@ interface Instructiune { bind(...v: unknown[]): Instructiune }
 interface D1 { prepare(sql: string): Instructiune; batch(i: Instructiune[]): Promise<Rezultat[]> }
 export interface Mediu { DB?: D1; LIMITE_SYNC?: string }
 
-/** Se pot schimba fără cod nou, din panou: variabila LIMITE_SYNC = {"creariZi": 20} */
+/**
+ * Se pot schimba din panou: variabila LIMITE_SYNC = {"creariZi": 20}, apoi un deploy nou.
+ * Planul gratuit D1 dă pe zi, pentru tot contul Cloudflare, 100.000 de rânduri scrise și 5 milioane citite.
+ */
 export const LIMITE = {
-  /** Coduri noi pe zi, dintr-o rețea și de pe tot site-ul */
-  creariRetea: 5,
-  creariZi: 100,
-  /** Înregistrări scrise pe zi, pe cont și de pe tot site-ul (una = 2-3 rânduri din cele 100.000 gratuite) */
+  /** Coduri noi pe zi, dintr-o rețea (pe mobil, o adresă e împărțită de mulți oameni) și de pe tot site-ul */
+  creariRetea: 30,
+  creariZi: 500,
+  /** Înregistrări scrise pe zi, pe cont, dintr-o rețea și de pe tot site-ul (una = 2 rânduri) */
   scriseCont: 3000,
+  scriseRetea: 4000,
   scriseZi: 15000,
+  /** Cereri pe zi dintr-o rețea, numai cele care trimit sau primesc ceva */
+  cereriRetea: 1000,
   /** Cât încape într-un cont */
   bucati: 20000,
   octeti: 10_000_000,
@@ -113,12 +120,14 @@ function verifica(corp: any): { cursor: number; trimise: Trimisa[] } {
   return { cursor: corp.cursor, trimise };
 }
 
+/** Rețeaua, amestecată cu ziua: nu se poate urmări de la o zi la alta */
+const grupul = async (azi: string, ip: string) => (await sha256(`${azi} ${retea(ip)}`)).slice(0, 32);
+
 async function creeaza(db: D1, cheie: string, ip: string, L: typeof LIMITE) {
   const azi = new Date().toISOString().slice(0, 10);
   const lot = crypto.randomUUID();
-  // Cu ziua în hash, rețelele nu se pot urmări de la o zi la alta
-  const grup = (await sha256(`${azi} ${retea(ip)}`)).slice(0, 32);
-  const [, , , stare] = await db.batch([
+  const grup = await grupul(azi, ip);
+  const [, , , stare, site] = await db.batch([
     db.prepare('DELETE FROM zile WHERE zi < ?').bind(azi),
     db.prepare(`INSERT INTO conturi (cheie, creat, folosit, lot)
       SELECT ?1, ?2, ?2, ?3
@@ -131,95 +140,117 @@ async function creeaza(db: D1, cheie: string, ip: string, L: typeof LIMITE) {
       ON CONFLICT (zi, grup) DO UPDATE SET creari = creari + 1`)
       .bind(azi, JSON.stringify(['', grup]), cheie, lot),
     db.prepare('SELECT sters FROM conturi WHERE cheie = ?').bind(cheie),
+    db.prepare("SELECT creari FROM zile WHERE zi = ? AND grup = ''").bind(azi),
   ]);
   const cont = stare.results[0];
-  if (!cont) throw new Refuz(429, 'prea-multe-coduri');
+  if (!cont) throw new Refuz(429, (site.results[0]?.creari ?? 0) >= L.creariZi ? 'coduri-site' : 'coduri-retea');
   if (cont.sters) throw new Refuz(410, 'cod-sters');
   return {};
 }
 
-async function sincronizeaza(db: D1, cheie: string, corp: unknown, L: typeof LIMITE) {
+async function sincronizeaza(db: D1, cheie: string, ip: string, corp: unknown, L: typeof LIMITE) {
   const { cursor, trimise } = verifica(corp);
   const acum = new Date().toISOString();
   const azi = acum.slice(0, 10);
+  const grup = await grupul(azi, ip);
+
+  // Întâi, ieftin: are ceva de făcut? Cele mai multe cereri doar întreabă, și acelea nu scriu nimic, nici în numărătoare.
+  // Peste limită, numărul se oprește la limită + 1, deci nici cererile refuzate nu mai scriu.
+  const inainte = (await db.batch([
+    db.prepare(`INSERT INTO zile (zi, grup, cereri)
+      SELECT ?1, ?2, 1 WHERE EXISTS (SELECT 1 FROM conturi WHERE cheie = ?3 AND sters = 0 AND (?4 OR rev > ?5))
+      ON CONFLICT (zi, grup) DO UPDATE SET cereri = cereri + 1 WHERE cereri <= ?6`)
+      .bind(azi, grup, cheie, trimise.length ? 1 : 0, cursor, L.cereriRetea),
+    db.prepare('UPDATE conturi SET folosit = ?2 WHERE cheie = ?1 AND sters = 0 AND folosit <> ?2').bind(cheie, azi),
+    db.prepare(`SELECT nr, rev, sters, epoca, coalesce((SELECT cereri FROM zile WHERE zi = ?2 AND grup = ?3), 0) AS cereri
+      FROM conturi WHERE cheie = ?1`).bind(cheie, azi, grup),
+  ]))[2].results[0];
+  if (!inainte) throw new Refuz(404, 'cod-necunoscut');
+  if (inainte.sters) throw new Refuz(410, 'cod-sters');
+  // Se poate întâmpla doar dacă baza de date a fost dată înapoi dintr-o copie
+  if (cursor > inainte.rev) throw new Refuz(409, 'cursor');
+  const { nr, epoca } = inainte;
+  if (!trimise.length && cursor === inainte.rev) return { acum, epoca, cursor, maiSunt: false, inregistrari: [], acceptate: [] };
+  if (inainte.cereri > L.cereriRetea) throw new Refuz(429, 'prea-multe-cereri');
+
   const lot = crypto.randomUUID();
   const pachet = JSON.stringify(trimise);
-
   // Un batch D1 e o singură tranzacție: ori se face tot, ori nimic, și nimeni nu scrie între timp
-  const pasi: Instructiune[] = [];
+  const pasi: Instructiune[] = [
+    db.prepare(`SELECT rev, sters, bucati, octeti, lot = ?2 AS scris, CASE zi WHEN ?4 THEN scrise ELSE 0 END AS scrise,
+        CASE WHEN lot = ?2 THEN 0 ELSE (SELECT count(*) FROM json_each(?3) t LEFT JOIN inregistrari i ON i.cont = ?1 AND i.id = t.value ->> '$.id'
+          WHERE coalesce(i.rev, 0) = t.value ->> '$.baza') END AS ramase,
+        coalesce((SELECT z.scrise FROM zile z WHERE z.zi = ?4 AND z.grup = ?5), 0) AS retea
+      FROM conturi WHERE nr = ?1`).bind(nr, lot, pachet, azi, grup),
+    // Ce era de dinainte și n-a văzut dispozitivul; ce scrie chiar el acum are revizii mai mari.
+    // Se ordonează mai jos, nu aici: încă un ORDER BY ar mai număra o dată toate rândurile.
+    db.prepare(`SELECT id, rev, date FROM (
+        SELECT id, rev, date, sum(length(date)) OVER (ORDER BY rev) AS total
+        FROM inregistrari WHERE cont = ?1 AND rev > ?2 AND rev <= ?3 ORDER BY rev LIMIT ${PAGINA + 1}
+      ) WHERE total <= ${PAGINA_OCTETI} OR total = length(date)`)
+      .bind(nr, cursor, inainte.rev),
+    db.prepare('SELECT max(rev) AS rev FROM inregistrari WHERE cont = ?1 AND rev <= ?2').bind(nr, inainte.rev),
+  ];
   if (trimise.length) {
-    pasi.push(
+    pasi.unshift(
       // Rezervă reviziile, dacă e loc. Contul șters, lipsă sau plin nu primește `lot`, deci nu se scrie nimic.
       db.prepare(`UPDATE conturi SET
-          rev = rev + ?2, lot = ?3, lot_nr = d.toate, folosit = ?4,
+          rev = rev + ?2, lot = ?3, lot_nr = d.toate,
           bucati = bucati + d.noi, octeti = octeti + d.lungime,
           scrise = CASE zi WHEN ?4 THEN scrise ELSE 0 END + d.toate, zi = ?4
         FROM (
           SELECT count(*) AS toate, coalesce(sum(i.id IS NULL), 0) AS noi,
             coalesce(sum(length(t.value ->> '$.date') - coalesce(length(i.date), 0)), 0) AS lungime
           FROM json_each(?5) t
-          LEFT JOIN inregistrari i ON i.cont = (SELECT nr FROM conturi WHERE cheie = ?1) AND i.id = t.value ->> '$.id'
+          LEFT JOIN inregistrari i ON i.cont = ?1 AND i.id = t.value ->> '$.id'
           WHERE coalesce(i.rev, 0) = t.value ->> '$.baza'
         ) d
-        WHERE cheie = ?1 AND sters = 0 AND d.toate > 0
+        WHERE nr = ?1 AND sters = 0 AND d.toate > 0
           AND (d.noi = 0 OR bucati + d.noi <= ?6)
           AND (d.lungime <= 0 OR octeti + d.lungime <= ?7)
           AND CASE zi WHEN ?4 THEN scrise ELSE 0 END + d.toate <= ?8
-          AND coalesce((SELECT z.scrise FROM zile z WHERE z.zi = ?4 AND z.grup = ''), 0) + d.toate <= ?9`)
-        .bind(cheie, trimise.length, lot, azi, pachet, L.bucati, L.octeti, L.scriseCont, L.scriseZi),
+          AND coalesce((SELECT z.scrise FROM zile z WHERE z.zi = ?4 AND z.grup = ''), 0) + d.toate <= ?9
+          AND coalesce((SELECT z.scrise FROM zile z WHERE z.zi = ?4 AND z.grup = ?10), 0) + d.toate <= ?11`)
+        .bind(nr, trimise.length, lot, azi, pachet, L.bucati, L.octeti, L.scriseCont, L.scriseZi, grup, L.scriseRetea),
       db.prepare(`INSERT INTO inregistrari (cont, id, rev, date)
         SELECT c.nr, t.value ->> '$.id', c.rev - ?3 + t.key + 1, t.value ->> '$.date'
         FROM json_each(?1) t
-        JOIN conturi c ON c.cheie = ?2 AND c.lot = ?4
+        JOIN conturi c ON c.nr = ?2 AND c.lot = ?4
         LEFT JOIN inregistrari i ON i.cont = c.nr AND i.id = t.value ->> '$.id'
         WHERE coalesce(i.rev, 0) = t.value ->> '$.baza'
-        ON CONFLICT (cont, id) DO UPDATE SET rev = excluded.rev, date = excluded.date`)
-        .bind(pachet, cheie, trimise.length, lot),
+        ON CONFLICT (cont, id) DO UPDATE SET rev = excluded.rev, date = excluded.date
+        RETURNING id, rev`)
+        .bind(pachet, nr, trimise.length, lot),
       db.prepare(`INSERT INTO zile (zi, grup, scrise)
-        SELECT ?1, '', lot_nr FROM conturi WHERE cheie = ?2 AND lot = ?3
+        SELECT ?1, g.value, c.lot_nr FROM json_each(?4) g JOIN conturi c ON c.nr = ?2 AND c.lot = ?3 WHERE true
         ON CONFLICT (zi, grup) DO UPDATE SET scrise = scrise + excluded.scrise`)
-        .bind(azi, cheie, lot),
+        .bind(azi, nr, lot, JSON.stringify(['', grup])),
     );
-  } else {
-    pasi.push(db.prepare('UPDATE conturi SET folosit = ?2 WHERE cheie = ?1 AND sters = 0 AND folosit <> ?2').bind(cheie, azi));
   }
-  pasi.push(
-    db.prepare(`SELECT rev, sters, bucati, octeti, lot = ?2 AS scris,
-        (SELECT count(*) FROM json_each(?3) t LEFT JOIN inregistrari i ON i.cont = c.nr AND i.id = t.value ->> '$.id'
-          WHERE coalesce(i.rev, 0) = t.value ->> '$.baza') AS ramase
-      FROM conturi c WHERE cheie = ?1`).bind(cheie, lot, pachet),
-    // Înregistrările scrise chiar acum vin fără conținut: dispozitivul îl are
-    db.prepare(`SELECT id, rev, CASE WHEN nou THEN NULL ELSE date END AS date, nou, capat FROM (
-        SELECT *, sum(CASE WHEN nou THEN 0 ELSE length(date) END) OVER (ORDER BY rev) AS total, row_number() OVER (ORDER BY rev) AS rand, max(rev) OVER () AS capat
-        FROM (
-          SELECT i.id, i.rev, i.date, (c.lot = ?3 AND i.rev > c.rev - ?4) AS nou
-          FROM conturi c JOIN inregistrari i ON i.cont = c.nr
-          WHERE c.cheie = ?1 AND i.rev > ?2 ORDER BY i.rev LIMIT ${PAGINA + 1}
-        )
-      ) WHERE total <= ${PAGINA_OCTETI} OR rand = 1 ORDER BY rev`)
-      .bind(cheie, cursor, lot, trimise.length),
-    db.prepare('SELECT i.id, i.rev FROM conturi c JOIN inregistrari i ON i.cont = c.nr WHERE c.cheie = ?1 AND c.lot = ?2 AND i.rev > c.rev - ?3')
-      .bind(cheie, lot, trimise.length),
-  );
 
-  const [stare, pagina, scrise] = (await db.batch(pasi)).slice(-3).map((r) => r.results);
-  const cont = stare[0];
-  if (!cont) throw new Refuz(404, 'cod-necunoscut');
-  if (cont.sters) throw new Refuz(410, 'cod-sters');
-  // Se poate întâmpla doar dacă baza de date a fost dată înapoi dintr-o copie
-  if (cursor > cont.rev) throw new Refuz(409, 'cursor');
+  const rezultate = (await db.batch(pasi)).map((r) => r.results);
+  const [[cont], pagina, [capat]] = rezultate.slice(-3);
+  if (!cont || cont.sters) throw new Refuz(410, 'cod-sters');
+  const scrise = (trimise.length ? rezultate[1] : []).sort((a, b) => a.rev - b.rev);
 
-  const randuri = pagina.slice(0, PAGINA);
-  const ultima = randuri.at(-1)?.rev ?? cursor;
+  const randuri = pagina.sort((a, b) => a.rev - b.rev).slice(0, PAGINA);
+  const intreaga = (randuri.at(-1)?.rev ?? cursor) >= (capat.rev ?? 0);
+  // Peste ce a scris chiar el se trece doar dacă nu s-a strecurat nimeni între cele două citiri
+  const ultima = !intreaga ? randuri.at(-1)!.rev
+    : cont.scris && cont.rev === inainte.rev + trimise.length ? cont.rev : inainte.rev;
   return {
     acum,
+    epoca,
     cursor: ultima,
-    maiSunt: randuri.length > 0 && ultima < randuri[0].capat,
-    inregistrari: randuri.filter((r) => !r.nou).map(({ id, rev, date }) => ({ id, rev, date })),
+    maiSunt: ultima < cont.rev,
+    inregistrari: randuri.map(({ id, rev, date }) => ({ id, rev, date })),
     acceptate: scrise.map(({ id, rev }) => ({ id, rev })),
-    // Bazele erau bune, dar nu s-a scris: o limită
-    ...(trimise.length && !cont.scris && cont.ramase
-      ? { refuz: cont.bucati + cont.ramase > L.bucati || cont.octeti + pachet.length > L.octeti ? 'plin' : 'zi' } : {}),
+    // Bazele erau bune, dar nu s-a scris: o limită, și care
+    ...(trimise.length && !cont.scris && cont.ramase ? {
+      refuz: cont.bucati + cont.ramase > L.bucati || cont.octeti + pachet.length > L.octeti ? 'plin'
+        : cont.scrise + cont.ramase > L.scriseCont ? 'cont'
+        : cont.retea + cont.ramase > L.scriseRetea ? 'retea' : 'site',
+    } : {}),
   };
 }
 
@@ -240,8 +271,9 @@ export async function onRequest({ request, env }: { request: Request; env: Mediu
     const cheie = await cheiaContului(request);
     if (!env.DB) throw new Refuz(503, 'indisponibil');
     const L = { ...LIMITE, ...(env.LIMITE_SYNC ? JSON.parse(env.LIMITE_SYNC) : {}) };
-    if (request.method === 'PUT') return raspuns(await creeaza(env.DB, cheie, request.headers.get('CF-Connecting-IP') ?? '', L));
-    if (request.method === 'POST') return raspuns(await sincronizeaza(env.DB, cheie, await citesteCorpul(request), L));
+    const ip = request.headers.get('CF-Connecting-IP') ?? '';
+    if (request.method === 'PUT') return raspuns(await creeaza(env.DB, cheie, ip, L));
+    if (request.method === 'POST') return raspuns(await sincronizeaza(env.DB, cheie, ip, await citesteCorpul(request), L));
     return raspuns(await sterge(env.DB, cheie));
   } catch (e) {
     if (e instanceof Refuz) return raspuns({ eroare: e.cod }, e.status);

@@ -164,14 +164,16 @@ export const unesteNotite = dupaId(unesteNotita);
 const scrisul = (n: Notita) => amprenta(n.sters ? 'x' : `n${n.nota ?? ''}`);
 
 /**
- * O notiță venită de pe server, față de cea de aici. `baza` = scrisul la ultima sincronizare; el spune
+ * O notiță venită de pe server, față de cea de aici. `baza` = scrisul la ultima sincronizare, `bazaLa` = `modificat` de atunci; `baza` spune
  * cine a schimbat ceva de atunci, lucru pe care ora singură nu-l poate spune. Întoarce și copia textului
  * care a pierdut, dacă notița a fost scrisă în două locuri; id-ul copiei iese la fel pe orice dispozitiv.
  */
-export function rezolvaNotita(aici: Notita, server: Notita, baza?: string): [Notita, Notita?] {
+export function rezolvaNotita(aici: Notita, server: Notita, baza?: string, bazaLa = 0): [Notita, Notita?] {
   const ultima = unesteNotita(aici, server);
   if (scrisul(aici) === scrisul(server)) return [ultima];
-  if (scrisul(aici) === baza) return [server];
+  // Neatinsă aici: serverul are urmarea. Orice scriere înaintează `modificat` (notite.ts), chiar cu ceasul greșit, deci
+  // o variantă mai veche nu e o urmare, ci una întoarsă din trecut: atunci rămân amândouă, ca la un conflict.
+  if (scrisul(aici) === baza && timp(server.modificat) >= bazaLa) return [server];
   if (scrisul(server) === baza) {
     // Pe server s-a schimbat altceva (a fost trimisă în Obsidian): scrisul de aici rămâne, și e mai nou
     const trimis = timp(aici.trimis) > timp(server.trimis) ? aici.trimis : server.trimis;
@@ -193,12 +195,16 @@ export const CHEIE_STARE = 'sincronizare';
 /** Crește când aplicația învață un fel nou de înregistrare: se recitește totul de pe server */
 const VERSIUNE_STARE = 1;
 
-/** Revizia de pe server, amprenta înregistrării, scrisul notiței și scrisul trimis fără răspuns încă */
-type Loc = [rev: number, amprenta: string, scris?: string, inZbor?: string];
+/** Revizia de pe server, amprenta înregistrării; la notițe și scrisul, `modificat` și scrisul trimis fără răspuns încă */
+type Loc = [rev: number, amprenta: string, scris?: string, la?: number, inZbor?: string];
+const locul = (rev: number, fel: string, d: any): Loc =>
+  (fel === 'n' ? [rev, amprenta(canonic(d)), scrisul(d), timp(d.modificat)] : [rev, amprenta(canonic(d))]);
 interface Stare {
   v: number;
   cod?: string;
   cursor: number;
+  /** Dată de server; alta decât data trecută = baza a fost dată înapoi dintr-o copie */
+  epoca?: string;
   /** După cheia locală („j:id”, „n:id”, „u:ultima”); „x:” + id-ul de pe server = nu s-a putut citi */
   harta: Record<string, Loc>;
   /** Codul e ales, dar serverul n-a confirmat încă */
@@ -209,7 +215,8 @@ interface Stare {
 
 export type Motiv =
   | 'fara-cod' | 'cod-gresit' | 'deja-legat' | 'cod-necunoscut' | 'cod-sters'
-  | 'fara-retea' | 'raspuns-ciudat' | 'server' | 'prea-des' | 'limita-zi' | 'plin'
+  | 'fara-retea' | 'raspuns-ciudat' | 'server' | 'prea-des' | 'coduri-retea' | 'coduri-site'
+  | 'limita-cont' | 'limita-retea' | 'limita-site' | 'plin'
   | 'memorie-plina' | 'memorie-blocata' | 'fara-criptare' | 'aplicatie-veche' | 'in-curs' | 'oprit';
 
 export class Esec extends Error {
@@ -376,11 +383,11 @@ async function cere(o: Optiuni, metoda: 'PUT' | 'POST' | 'DELETE', autentificare
   if (status === 409 && j.eroare === 'cursor') return j;
   if (status === 410) throw new Esec('cod-sters');
   if (status === 404 && j.eroare === 'cod-necunoscut') throw new Esec('cod-necunoscut');
-  if (status === 429) throw new Esec('prea-des');
+  if (status === 429) throw new Esec(j.eroare === 'coduri-retea' || j.eroare === 'coduri-site' ? j.eroare : 'prea-des');
   throw new Esec(status >= 500 ? 'server' : 'raspuns-ciudat');
 }
 
-const eRaspuns = (r: any) => Number.isSafeInteger(r.cursor) && typeof r.maiSunt === 'boolean'
+const eRaspuns = (r: any) => Number.isSafeInteger(r.cursor) && typeof r.epoca === 'string' && typeof r.maiSunt === 'boolean'
   && Array.isArray(r.inregistrari) && r.inregistrari.every((x: any) => typeof x?.id === 'string' && Number.isSafeInteger(x.rev) && typeof x.date === 'string')
   && Array.isArray(r.acceptate) && r.acceptate.every((x: any) => typeof x?.id === 'string' && Number.isSafeInteger(x.rev));
 
@@ -505,7 +512,7 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
       const deTrimis: { cheie: string; id: string; d: any; baza: number; date: string }[] = [];
       // Întâi se trage tot la un dispozitiv nou (altfel s-ar trimite degeaba ce are deja serverul) și după un
       // răspuns pierdut (altfel s-ar uita ce plecase, iar textul nostru vechi ar părea scris de altcineva)
-      if (laZi || (s.cursor > 0 && !schimbate.some(([k]) => s.harta[k]?.[3] !== undefined))) {
+      if (laZi || (s.cursor > 0 && !schimbate.some(([k]) => s.harta[k]?.[4] !== undefined))) {
         let marime = 0;
         for (const [cheie, d] of schimbate) {
           if (deTrimis.length === MAX_TRIMISE || bilant.preaMari.includes(cheie)) continue;
@@ -528,7 +535,7 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
         if (citeste(m, CHEIE_STARE) !== brut) continue;
         for (const t of note) {
           const loc = s.harta[t.cheie] ?? [0, ''];
-          s.harta[t.cheie] = [loc[0], loc[1], loc[2] ?? '', scrisul(t.d)];
+          s.harta[t.cheie] = [loc[0], loc[1], loc[2] ?? '', loc[3] ?? 0, scrisul(t.d)];
         }
         pastreaza();
       }
@@ -536,7 +543,8 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
       const r = await cere(o, 'POST', chei.autentificare, {
         cursor: s.cursor, trimise: deTrimis.map(({ id, baza, date }) => ({ id, baza, date })),
       });
-      if (r.eroare === 'cursor') {
+      if (r.eroare !== 'cursor' && !eRaspuns(r)) throw new Esec('raspuns-ciudat');
+      if (r.eroare === 'cursor' || (s.epoca ?? r.epoca) !== r.epoca) {
         // Serverul a fost dat înapoi dintr-o copie: ce știam despre el nu mai e adevărat
         if (reluat) throw new Esec('raspuns-ciudat');
         if (citeste(m, CHEIE_STARE) !== brut) continue;
@@ -544,10 +552,10 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
         laZi = false;
         s.cursor = 0;
         s.harta = {};
+        s.epoca = r.epoca; // la „cursor” nu vine: se ia din răspunsul următor
         pastreaza();
         continue;
       }
-      if (!eRaspuns(r)) throw new Esec('raspuns-ciudat');
       const primite: { id: string; rev: number; plic: any }[] = [];
       for (const { id, rev, date } of r.inregistrari) primite.push({ id, rev, plic: await decripteaza(chei, id, date) });
 
@@ -562,23 +570,24 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
         const aici = nou.get(cheie);
         const loc = s.harta[cheie];
         nou.set(cheie, aici ? uneste(fel, aici, plic.d, loc, timp(r.acum), nou) : plic.d);
-        s.harta[cheie] = [rev, amprenta(canonic(plic.d)), ...(fel === 'n' ? [scrisul(plic.d)] : [])] as unknown as Loc;
+        s.harta[cheie] = locul(rev, fel, plic.d);
       }
       const dupaId = new Map(deTrimis.map((t) => [t.id, t]));
       for (const { id, rev } of r.acceptate) {
         const t = dupaId.get(id);
         if (!t || (s.harta[t.cheie]?.[0] ?? 0) > rev) continue;
-        s.harta[t.cheie] = [rev, amprenta(canonic(t.d)), ...(t.cheie[0] === 'n' ? [scrisul(t.d)] : [])] as unknown as Loc;
+        s.harta[t.cheie] = locul(rev, t.cheie[0], t.d);
         delete s.harta[`x:${id}`];
       }
       if (scrieLocal(m, acum, nou)) bilant.schimbat = true;
       s.cursor = r.cursor;
+      s.epoca = r.epoca;
       pastreaza();
 
       bilant.primite += primite.length;
       bilant.trimise += r.acceptate.length;
       laZi = !r.maiSunt;
-      if (r.refuz) refuz = r.refuz === 'plin' ? 'plin' : 'limita-zi';
+      if (r.refuz) refuz = r.refuz === 'plin' ? 'plin' : r.refuz === 'cont' ? 'limita-cont' : r.refuz === 'retea' ? 'limita-retea' : 'limita-site';
       else if (laZi && deTrimis.length && !r.acceptate.length && !primite.length) {
         // Serverul refuză bazele noastre, dar n-are nimic nou de dat: o singură dată, totul de la capăt
         if (reluat) throw new Esec('raspuns-ciudat');
@@ -605,8 +614,8 @@ function uneste(fel: Fel, aici: any, server: any, loc: Loc | undefined, acumServ
     return unesteUltima(aici, server, (acumServer || Date.now()) + 300_000);
   }
   // Varianta de pe server e chiar cea trimisă de aici data trecută: scrisul de acum vine după ea
-  const baza = loc?.[3] !== undefined && loc[3] === scrisul(server) ? loc[3] : loc?.[2];
-  const [rezultat, copie] = rezolvaNotita(aici, server, baza || undefined);
+  const baza = loc?.[4] !== undefined && loc[4] === scrisul(server) ? loc[4] : loc?.[2];
+  const [rezultat, copie] = rezolvaNotita(aici, server, baza || undefined, loc?.[3]);
   if (copie) {
     const cheie = `n:${copie.id}`;
     nou.set(cheie, nou.has(cheie) ? unesteNotita(nou.get(cheie), copie) : copie);
