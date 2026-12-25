@@ -55,8 +55,9 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
     <!-- Prevent flash of wrong theme (FOUC) - runs BEFORE any CSS -->
     <script is:inline>
       (function() {
-        // Codul personal dintr-un cod QR (/biblia/citirea/cod/#cod=…): se scoate din adresă și din istoric
-        // înainte de orice altceva. Partea de după # nu pleacă niciodată spre server.
+        // Codul personal dintr-un cod QR (/biblia/citirea/cod/#cod=…): se scoate din adresă înainte de orice
+        // altceva, deci nu apare nici la Înapoi. Partea de după # nu pleacă niciodată spre server. Browserul a trecut însă
+        // deja legătura întreagă în istoricul lui, iar de acolo o pagină n-o poate șterge: vezi CLAUDE.md, Sync.
         window.__iaCodul = function() {
           if (!location.hash.startsWith('#cod=')) return;
           window.__codDinLegatura = location.hash.slice(5);

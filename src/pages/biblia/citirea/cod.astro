@@ -18,6 +18,7 @@ import Base from '../../../layouts/Base.astro';
         <label for="cod-camp">Codul tău personal</label>
         <!-- Fără `name`: nici dacă scriptul ar cădea, codul nu pleacă odată cu formularul -->
         <input id="cod-camp" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="cod-camp-nota cod-camp-eroare" />
+        <p id="cod-iphone" class="cod-nota" hidden>Ai aplicația pe ecranul principal? Ea își ține datele separat de Safari: deschide-o și scrie codul acolo, la Citirea ta, „Dispozitivele tale”.</p>
         <p id="cod-camp-eroare" class="cod-eroare" role="alert"></p>
         <p id="cod-camp-nota" class="cod-nota">Scrie doar codul tău. Citirile și notițele de aici se adaugă la el, iar cine îl are le poate vedea.</p>
         <button class="cod-buton" type="submit" data-acesta="Conectează"></button>
@@ -45,9 +46,11 @@ import Base from '../../../layouts/Base.astro';
     <div id="cod-are" class="cod-coloane" hidden>
       <section aria-labelledby="cod-al-tau">
         <h2 id="cod-al-tau" class="titlu cod-titlu">Codul tău</h2>
-        <p class="mt-2">Pe celălalt dispozitiv, scanează-l cu camera, sau deschide Citirea ta, apoi „Dispozitivele tale”, și scrie-l acolo. Îl pui o singură dată.</p>
+        <p class="mt-2">Pe telefonul tău, scanează-l cu camera. Pe calculator, deschide Citirea ta, apoi „Dispozitivele tale”, și scrie-l acolo. Îl pui o singură dată.</p>
         <svg id="cod-qr" role="img" aria-label="Cod QR cu codul tău personal" shape-rendering="crispEdges"><path></path></svg>
         <p id="cod-text"></p>
+        <p class="cod-nota mt-2">Pe iPhone, camera deschide Safari. Dacă folosești aplicația de pe ecranul principal, scrie codul în ea.</p>
+        <p class="cod-nota mt-2">Pe un calculator care nu e al tău, scrie codul cu mâna: o legătură cu el ar rămâne în istoricul browserului.</p>
         <button id="cod-copiaza" class="cod-buton" type="button"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span><span id="cod-copiaza-text" aria-live="polite">Copiază codul</span></button>
         <p class="mt-4">Codul e singura cheie: cine îl are poate citi tot, și citirile, și notițele. Nu-l da nimănui.</p>
         <p class="mt-2">Păstrează-l undeva sigur, în managerul de parole sau pe hârtie, acasă. Dacă pierzi și codul, și toate dispozitivele, istoricul nu se mai poate recupera.</p>
@@ -80,7 +83,7 @@ import Base from '../../../layouts/Base.astro';
           <div id="cod-sterge-panou" hidden>
             <p>Se șterge tot ce e pe server pentru codul ăsta, iar codul nu mai merge pe niciun dispozitiv. Nu se poate anula.</p>
             <p class="mt-2">Citirile și notițele rămân pe fiecare dispozitiv, așa cum sunt acum, dar nu se mai adună între ele. Dacă te răzgândești, creezi un cod nou.</p>
-            <p class="cod-nota mt-2">Serverul ține și copii de siguranță, care dispar singure în cel mult 30 de zile. În ele textul e criptat, ca peste tot pe server.</p>
+            <p class="cod-nota mt-2">Serverul ține și copii de siguranță, care dispar singure după 7 zile. În ele textul e criptat, ca peste tot pe server.</p>
             <p id="cod-sterge-eroare" class="cod-eroare" role="alert"></p>
             <button id="cod-sterge-da" class="cod-buton" data-fel="rosu" type="button">Șterge definitiv de pe server</button>
             <button class="cod-legatura cod-inchide" type="button">Renunță</button>
@@ -116,6 +119,7 @@ import Base from '../../../layouts/Base.astro';
 
   label { display: block; margin: 1.25rem 0 0.5rem; font-weight: 600; }
   #cod-camp { width: 100%; max-width: 26rem; min-height: 3.5rem; padding: 0 0.75rem; border: 2px solid var(--color-primary); border-radius: 0.5rem; background: var(--color-surface); font-size: 1.2rem; }
+  #cod-iphone { max-width: 26rem; margin-top: 0.5rem; }
   #cod-camp-nota { max-width: 26rem; margin-top: 0.5rem; }
 
   #cod-qr { display: block; width: 14rem; margin-top: 1.1rem; border-radius: 0.5rem; background: var(--qr-fond); fill: var(--qr-semne); }
@@ -325,6 +329,9 @@ import Base from '../../../layouts/Base.astro';
     } else {
       if (s?.inCreare) { deconecteaza(localStorage); schimbaMersul(null); }
       camp.value = arataCod(cod);
+      // Aplicația instalată pe iPhone are altă memorie decât Safari, unde duce camera. iPad-ul se dă drept Mac.
+      const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      el('cod-iphone').hidden = !apple || matchMedia('(display-mode: standalone)').matches;
       mesaj('Codul scanat e pus mai jos. Conectează-te doar dacă e codul tău, de pe un dispozitiv al tău.');
       arata();
     }

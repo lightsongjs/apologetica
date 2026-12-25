@@ -7,7 +7,7 @@ import Base from '../../../layouts/Base.astro';
   <div slot="banda" class="banda registru h-2"></div>
 
   <div class="nt-lat pt-5 pb-10">
-    <p id="nt-blocat" class="py-1">Notițele se țin doar pe acest dispozitiv, așa că pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat. Textul Bibliei se citește și fără ele.</p>
+    <p id="nt-blocat" class="py-1">Notițele se țin în memoria browserului, așa că pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat. Textul Bibliei se citește și fără ele.</p>
     <script is:inline>
       try {
         localStorage.getItem('notite'); // aruncă dacă memoria e blocată
@@ -376,7 +376,8 @@ import Base from '../../../layouts/Base.astro';
   }
 
   function arata() {
-    document.getElementById('nt-doar-aici')!.hidden = !!codul()?.cod; // cu un cod, ajung și pe celelalte dispozitive
+    const cod = codul();
+    document.getElementById('nt-doar-aici')!.hidden = !!cod?.cod && !cod.inCreare; // cu un cod, ajung și pe celelalte dispozitive
     const stare = stareaMemoriei();
     const note = toate();
     for (const n of note) sterse.delete(n.id); // refăcută din altă filă

@@ -250,6 +250,139 @@ test('aceeași notiță scrisă în două locuri, unul fără internet; caseta d
   }
 });
 
+test('caseta deschisă în timp ce vine altă variantă: în listă și în capitol, niciun text nu dispare', async () => {
+  const profil = () => browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const [xa, xb] = [await profil(), await profil()];
+  const [a, b] = [await xa.newPage(), await xb.newPage()];
+  const LISTA = `${SITE}/biblia/notite/`, FELURI = ['salveaza', 'anuleaza', 'ciorna', 'stearsa'] as const;
+  const cazuri = (['lista', 'capitol'] as const).flatMap((unde) => FELURI.map((fel) => ({ unde, fel, id: `${unde}-${fel}` })));
+
+  // Câte o notiță pentru fiecare caz, fiecare la alt verset
+  await a.goto(capitol(3));
+  await a.evaluate((ids) => {
+    localStorage.notite = JSON.stringify(ids.map((id, i) => {
+      const v = i + 1, e = document.querySelector(`.verse[data-v="${v}"]`)!.cloneNode(true) as Element;
+      e.querySelectorAll('sup').forEach((s) => s.remove());
+      return { id, capitol: 'ioan/3', deLa: { v, o: 0 }, panaLa: { v, o: 9 }, text: e.textContent!.slice(0, 9), nota: `vechi ${id}`,
+        creat: '2026-12-20T10:00:00.000Z', modificat: '2026-12-20T10:00:00.000Z' };
+    }));
+  }, cazuri.map((x) => x.id));
+  await a.goto(SITE + COD);
+  await a.locator('#cod-creeaza').click();
+  await expect(a.locator('#cod-stare')).toHaveText('Sincronizat acum.');
+  await b.goto(SITE + COD);
+  await b.locator('#cod-camp').fill((await a.locator('#cod-text').textContent())!);
+  await b.locator('#cod-form button').click();
+  await expect(b.locator('#cod-stare')).toHaveText('Sincronizat acum.');
+
+  const rand = (p: Page, id: string) => p.locator(`#nt-lista li[data-id="${id}"]`);
+  const inLista = async (p: Page, id: string, text: string) => {
+    if (p.url() !== LISTA) await p.goto(LISTA);
+    await rand(p, id).getByRole('button', { name: /^Modifică/ }).click();
+    await p.locator('.nt-editor').fill(text);
+  };
+  const inCapitol = async (p: Page, id: string, text: string) => {
+    await p.goto(capitol(3));
+    await p.locator(`mark[data-ids="${id}"]`).first().click();
+    await p.locator('#nota-text').fill(text);
+  };
+  const vii = async (p: Page, id: string): Promise<string[]> =>
+    (await memoria(p, 'notite')).filter((n: any) => !n.sters && n.deLa.v === cazuri.findIndex((x) => x.id === id) + 1).map((n: any) => n.nota).sort();
+  const ciorne = async (p: Page): Promise<string[]> => Object.values(await memoria(p, 'notite-ciorne') ?? {}).map((x: any) => x.nota);
+  const toateLaFel = async (caz: string) => {
+    for (const p of [a, b, a, b]) await acum(p);
+    const [na, nb] = [await memoria(a, 'notite'), await memoria(b, 'notite')].map((l) => l.sort((x: any, y: any) => (x.id < y.id ? -1 : 1)));
+    assert.deepEqual(na, nb, caz);
+  };
+
+  for (const { unde, fel, id } of cazuri) {
+    const A = `A ${id}`, B = `B ${id}`, eLista = unde === 'lista';
+    await (eLista ? inLista : inCapitol)(a, id, A);
+    const salveaza = () => a.locator(eLista ? `#nt [data-cheie^="salveaza-"]` : '#nota-salveaza').click();
+    // Lăsată la jumătate: aplicația se închide
+    if (fel === 'ciorna') { await a.goto('about:blank'); await a.goto(eLista ? LISTA : capitol(3)); }
+    if (fel === 'anuleaza') {
+      if (eLista) await a.getByRole('button', { name: 'Renunță' }).click();
+      else {
+        await salveaza();
+        await expect(a.locator('#sel-mesaj-actiune')).toHaveText('Anulează');
+        await a.locator('#sel-mesaj-actiune').focus(); // cât ești pe el, mesajul așteaptă
+      }
+    }
+
+    // Între timp, pe celălalt dispozitiv
+    if (fel === 'stearsa') {
+      await b.goto(LISTA);
+      await rand(b, id).getByRole('button', { name: /^Șterge/ }).click();
+    } else {
+      await inLista(b, id, B);
+      await b.locator(`[data-cheie="salveaza-${id}"]`).click();
+    }
+    await acum(b); await acum(a);
+
+    if (fel === 'salveaza' || fel === 'stearsa') {
+      await expect(a.locator(eLista ? '.nt-editor' : '#nota-text')).toHaveValue(A);
+      if (fel === 'salveaza') await expect(a.getByText('Notița s-a schimbat între timp în altă parte. Dacă salvezi').filter({ visible: true })).toBeVisible();
+      await salveaza();
+    } else if (fel === 'ciorna') {
+      if (eLista) await a.getByRole('button', { name: /^Continuă ciorna/ }).first().click();
+      else {
+        await a.goto(capitol(3));
+        await a.locator(`mark[data-ids="${id}"]`).first().click();
+        await expect(a.locator('#nota-text')).toHaveValue(B);
+        await a.locator('#nota-ciorna-da').click();
+      }
+      await expect(a.locator(eLista ? '.nt-editor' : '#nota-text')).toHaveValue(A);
+      await salveaza();
+    } else {
+      await a.locator(eLista ? `[data-cheie^="inapoi-"]` : '#sel-mesaj-actiune').click();
+      const peA = [...await vii(a, id), ...await ciorne(a)];
+      assert.ok(peA.includes(A) && peA.includes(B), `${id}, după Anulează: ${peA}`);
+      if (eLista) {
+        await a.getByRole('button', { name: /^Continuă ciorna/ }).first().click();
+        await salveaza();
+      }
+    }
+    await toateLaFel(id);
+    const ramase = await vii(b, id);
+    if (fel === 'stearsa') assert.deepEqual(ramase, [A], id);
+    else if (fel === 'anuleaza' && !eLista) {
+      assert.ok(ramase.includes(B), `${id}: ${ramase}`);
+      assert.ok([...ramase, ...await ciorne(a)].includes(A), `${id}: ${ramase}`);
+      await a.evaluate(() => localStorage.removeItem('notite-ciorne'));
+    } else assert.deepEqual(ramase, [A, B], id);
+  }
+  await xa.close(); await xb.close();
+});
+
+test('iPhone: codul scanat în Safari spune de aplicația de pe ecranul principal, iar în aplicație nu', async () => {
+  const x = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
+  const p = await x.newPage();
+  await p.goto(`${SITE}${COD}#cod=K7QM4XTR9WBDHN2F`);
+  await expect(p.locator('#cod-iphone')).toBeVisible();
+  await captura(p, 'iphone-scanat');
+  // În aplicație n-are ce căuta
+  await x.addInitScript(() => {
+    const vechi = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q === '(display-mode: standalone)' ? { matches: true } as MediaQueryList : vechi(q));
+  });
+  await p.goto('about:blank');
+  await p.goto(`${SITE}${COD}#cod=K7QM4XTR9WBDHN2F`);
+  await expect(p.locator('#cod-camp')).toHaveValue('K7QM-4XTR-9WBD-HN2F');
+  await expect(p.locator('#cod-iphone')).toBeHidden();
+  await x.close();
+});
+
+test('fără voie de a ține minte, pagina Notițelor nu spune că ar sta doar aici', async () => {
+  const x = await browser.newContext();
+  await x.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocat', 'SecurityError'); } }); });
+  const p = await x.newPage();
+  await p.goto(`${SITE}/biblia/notite/`);
+  await expect(p.locator('#nt-blocat')).toBeVisible();
+  await expect(p.locator('#nt-blocat')).not.toContainText('doar pe acest dispozitiv');
+  await x.close();
+});
+
 test('deconectarea: păstrează sau șterge de aici, iar celălalt dispozitiv nu pierde nimic', async () => {
   await c.goto(SITE + COD);
   await c.locator('#cod-pleaca').click();
