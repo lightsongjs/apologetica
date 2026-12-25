@@ -127,6 +127,9 @@ const capitol = capitolHtml({
   :is(.citire-jos, .derulare) #antet { transform: translateY(-100%); }
   :is(.citire-jos, .derulare) #bara-citire { transform: translateY(100%); }
 
+  /* Strat al plăcii grafice: textul se mută și cu fracțiuni de pixel (derulare.ts) */
+  .derulare #chapters-content { will-change: transform; }
+
   .pastila {
     position: fixed;
     z-index: 45;

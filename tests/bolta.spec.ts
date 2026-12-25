@@ -112,6 +112,29 @@ test('recitirea păstrează steaua și schimbă ziua', async ({ page }) => {
   expect(await data()).toBe('2026-12-12');
 });
 
+test('derularea automată curge: textul urcă puțin la fiecare imagine, nu din pixel în pixel', async ({ page }) => {
+  await page.goto('/biblia/noul-testament/ioan/1');
+  await page.click('#derulare-porneste');
+  const { pasi, secunde } = await page.evaluate(() => new Promise<{ pasi: number[]; secunde: number }>((gata) => {
+    const text = document.querySelector('.versete')!;
+    const v: [number, number][] = [];
+    const cadru = (t: number) => {
+      v.push([t, text.getBoundingClientRect().top]);
+      if (v.length < 120) requestAnimationFrame(cadru);
+      else gata({ pasi: v.slice(1).map((x, i) => v[i][1] - x[1]), secunde: (v.at(-1)![0] - v[0][0]) / 1000 });
+    };
+    requestAnimationFrame(cadru);
+  }));
+  expect(pasi.filter((d) => d > 0).length).toBeGreaterThan(pasi.length * 0.9);
+  expect(Math.min(...pasi)).toBeGreaterThanOrEqual(-0.01); // niciodată înapoi
+  // Viteza 4: 12 pixeli pe secundă la un rând de 28
+  const urcat = pasi.reduce((a, b) => a + b);
+  expect(urcat / secunde).toBeGreaterThan(12);
+  expect(urcat / secunde).toBeLessThan(16);
+  await page.click('#derulare-opreste');
+  await expect(page.locator('#chapters-content')).not.toHaveAttribute('style', /transform/);
+});
+
 test('derularea automată merge, își schimbă viteza și se oprește la steaua capitolului', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/biblia/noul-testament/ioan/1');

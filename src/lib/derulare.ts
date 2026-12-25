@@ -30,7 +30,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
   let pornita = false;
   let cadru = 0;
   let ultimul = 0;
-  let pozitie = 0; // cu zecimale; browserul ține doar pixeli întregi
+  let pozitie = 0; // cu zecimale; vezi `muta`
   let asteapta = 0;
   let deget = false;
   let oprire: HTMLElement | undefined;
@@ -58,13 +58,23 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
   const mijloc = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
   const urmatoarea = () => opriri().find((e) => mijloc(e) > window.innerHeight * 0.6);
 
+  /**
+   * Browserul derulează doar cu pixeli întregi: la viteze mici textul ar sta și ar sări de vreo 14 ori pe secundă.
+   * Partea de sub un pixel o duce `transform`, în același cadru, deci textul urcă puțin la fiecare imagine.
+   */
+  function muta() {
+    const intreg = Math.floor(pozitie);
+    if (window.scrollY !== intreg) window.scrollTo(0, intreg);
+    continut.style.transform = `translate3d(0, ${intreg - pozitie}px, 0)`;
+  }
+
   function pasul(acum: number) {
     if (!pornita) return;
     const trecut = ultimul ? acum - ultimul : 0;
     ultimul = acum;
     // Mișcată cu mâna (deget, rotiță): continuă de acolo
-    if (Math.abs(window.scrollY - Math.round(pozitie)) > 2) {
-      pozitie = window.scrollY;
+    if (Math.abs(window.scrollY - Math.floor(pozitie)) > 2) {
+      pozitie = window.scrollY + (pozitie % 1); // cu tot cu fracțiune: textul nu tresare sub deget
       oprire = urmatoarea();
     }
     if (!deget && acum >= asteapta && !html.classList.contains('selectie')) { // pauză cât selectezi sau scrii
@@ -73,7 +83,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
       if ((!continua && oprire && mijloc(oprire) <= window.innerHeight * 0.55) || pozitie >= capat - 1) return opreste();
       const rand = parseFloat(getComputedStyle(continut.querySelector('.versete')!).lineHeight);
       pozitie = Math.min(capat, pozitie + pas(nivel, rand, trecut));
-      window.scrollTo(0, Math.round(pozitie));
+      muta();
     }
     cadru = requestAnimationFrame(pasul);
   }
@@ -92,6 +102,7 @@ export function pregatesteDerularea(continut: HTMLElement, opriri: () => HTMLEle
     if (!pornita) return;
     pornita = false;
     cancelAnimationFrame(cadru);
+    continut.style.transform = '';
     html.classList.remove('citire-jos');
     arata();
     tineEcranul(false);
