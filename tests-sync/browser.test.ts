@@ -4,19 +4,16 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, type Browser } from '@playwright/test';
+import { emulator, SITE } from './ajutoare';
 
-const PORT = 8791, SITE = `http://localhost:${PORT}`;
 const loc = mkdtempSync(join(tmpdir(), 'sincronizare-'));
 const site = join(loc, 'site'), stare = join(loc, 'stare');
-let wrangler: ChildProcess | undefined, browser: Browser | undefined;
-const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' };
-let jurnalServer = '';
+let emul: Awaited<ReturnType<typeof emulator>> | undefined, browser: Browser | undefined;
 
 before(async () => {
   mkdirSync(join(site, 'biblia'), { recursive: true });
@@ -27,25 +24,12 @@ before(async () => {
   for (const f of ['sw.js', 'favicon.svg', 'pwa-192x192.png', 'pwa-512x512.png']) copyFileSync(join('public', f), join(site, f));
   writeFileSync(join(site, 'search-data.json'), '[]');
   await build({ entryPoints: ['src/lib/sincronizare.ts'], bundle: true, format: 'iife', globalName: 'S', outfile: join(site, 's.js') });
-  const m = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'apologetica-sync', '--local', '-c', 'wrangler.d1.toml', '--persist-to', stare], { env, encoding: 'utf8' });
-  assert.equal(m.status, 0, m.stdout + m.stderr);
-  wrangler = spawn('node_modules/.bin/wrangler', ['pages', 'dev', site, '--port', String(PORT), '--compatibility-date', '2026-12-01',
-    '--d1', 'DB=00000000-0000-0000-0000-000000000000', '--persist-to', stare], { env, detached: true });
-  for (const f of [wrangler.stdout!, wrangler.stderr!]) f.on('data', (d) => { jurnalServer += d; });
-  for (let i = 0; ; i++) {
-    try { if ((await fetch(`${SITE}/s.js`)).ok) break; } catch { /* încă pornește */ }
-    assert.ok(i < 120 && wrangler.exitCode === null, jurnalServer);
-    await new Promise((r) => setTimeout(r, 250));
-  }
+  emul = await emulator(site, stare);
   browser = await chromium.launch();
 });
 after(async () => {
   await browser?.close();
-  if (wrangler?.pid && wrangler.exitCode === null) {
-    const gata = new Promise((r) => wrangler!.once('exit', r));
-    process.kill(-wrangler.pid, 'SIGTERM');
-    await gata;
-  }
+  await emul?.inchide();
   rmSync(loc, { recursive: true, force: true });
 });
 
@@ -94,5 +78,5 @@ test('două browsere, server adevărat (local), service worker', async () => {
   assert.equal((await S(a, 'stergeDePeServer')).ok, true);
   assert.equal((await S(b, 'sincronizeaza')).motiv, 'cod-sters');
   assert.equal((await fetch(`${SITE}/api/sync`, { method: 'PUT', headers: { Origin: 'https://altul.test' } })).status, 403);
-  assert.ok(!jurnalServer.includes(cod), 'codul nu apare în jurnalul serverului');
+  assert.ok(!emul!.jurnal().includes(cod), 'codul nu apare în jurnalul serverului');
 });

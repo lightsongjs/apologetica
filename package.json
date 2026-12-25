@@ -9,6 +9,7 @@
     "astro": "astro",
     "test": "playwright test",
     "test:sync": "node --import tsx --test --test-reporter=spec tests-sync/*.test.ts",
+    "test:ecrane": "node --import tsx --test --test-reporter=spec tests-sync/ecrane/*.test.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "validate-content": "tsx scripts/validate-content.ts",
@@ -28,6 +29,7 @@
     "@playwright/test": "^1.58.2",
     "gray-matter": "^4.0.3",
     "husky": "^9.1.7",
+    "jsqr": "1.4.0",
     "tsx": "^4.21.0",
     "wrangler": "^4.177.0"
   }

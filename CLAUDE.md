@@ -233,13 +233,39 @@ Gold (`--color-aur`) is for stars, haloes, fillets and the main button. `--rubri
 
 Order: search (the reason people open it), one compact row for the reading challenge (on great feasts, their Gospel above it), the books, the saint of the day, the vault. Search and the first books must fit on a phone screen without scrolling (tested in `tests/bolta.spec.ts`). `lib/referinta.ts` turns „ps 50” or „ioan 3 16” into a direct link in every search mode.
 
-- **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; every reading is an entry in `localStorage.jurnal` (`{id, capitol, data, sters?}`; deletions are tombstones, so devices can be merged later). `localStorage.citite` (`{"ioan/1": "2026-12-24"}`, last date per chapter) is derived from it. Always go through `window.__citite` (`Base.astro`). This device only.
-- **Rereading** updates the date of the star; a second tap on the same day undoes it. `localStorage.ultima-citire` is the last chapter reached („Continuă”). No accounts, no server: clearing browser data clears the stars.
+- **Bolta** (`components/Bolta.astro`): one star per chapter (1346), gold once read. Reading is marked by the reader with „Am citit” at the end of a chapter; every reading is an entry in `localStorage.jurnal` (`{id, capitol, data, sters?}`; deletions are tombstones, so devices can be merged). `localStorage.citite` (`{"ioan/1": "2026-12-24"}`, last date per chapter) is derived from it. Always go through `window.__citite` (`Base.astro`). With a personal code it is the same on every device (see Sync).
+- **Rereading** updates the date of the star; a second tap on the same day undoes it. `localStorage.ultima-citire` (`{cale, nume, la}`, `la` = ISO time) is the last chapter reached („Continuă”); a page reloaded, or reopened by the app itself, does not move it. No accounts. Without a personal code, clearing browser data clears the stars.
 - **Autoscroll** (`lib/derulare.ts`, ported from the Canon project): „Derulează” in the chapter's bottom bar; stops at the chapter's star unless „skip_next” is on. Keys `derulare-viteza`, `derulare-continua`.
 - **Great feasts** show their Gospel (`lib/calendar.ts`, includes the Pascha computation). It is *not* the full lectionary, so never label it as such.
 - **Citirea ta** (`/biblia/citirea`, history at `/biblia/citirea/istoric`): the whole Bible without Psalms from 1 January 2027, four targets at once, no daily goal. All arithmetic is in `lib/plan-citire.ts`; dates, plurals, rounding and „Continuă” in `lib/citirea-ui.ts`. Word counts are embedded by `DateCitire.astro`; chapter pages fetch `/biblia/api/cuvinte.json` only when needed.
 - **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
 - The first opening of the installed app each day lands here; later openings resume the last page.
+
+### Sync: one reader, several devices
+
+Readings, notes and „Continuă” can follow a 16-character personal code (`/biblia/citirea/cod`, „Dispozitivele tale”). localStorage stays the source; sync only merges. Without a code nothing is sent.
+
+| Piece | Role |
+|-------|------|
+| `functions/api/sync.ts`, `migrations/` | Pages Function + D1; stores encrypted records only, never the code |
+| `lib/sincronizare.ts` | code, encryption, merge. It also rewrites `citite` with `jurnal`, or a reading deleted elsewhere would come back |
+| `lib/sincronizare-auto.ts` | when: 3 s after a change, on open, on return, back online; backs off after failures (up to 1 h) |
+| `lib/sincronizare-ecran.ts` | the Romanian texts, and wiping a device |
+| `lib/qr.ts` | QR made on the device, never by an outside service |
+
+- After a sync that brought something, `date-aduse` and `notite-schimbate` fire on `window`. **Any screen showing readings must redraw on `date-aduse`** (`laSchimbare` already does). Code that writes readings, notes or the last place fires `jurnal-schimbat`, `notite-schimbate` or `ultima-schimbata`.
+- The code never goes in a path, query, log or other storage key. The QR link carries it after `#cod=`; the first script in `Base.astro` takes it out of the address at once, and the reader confirms before linking.
+- The server does not know device names or how many there are: do not show them.
+- A 503, a missing API or no signal is normal: say it only on the code page.
+- Tests: `npm run test:sync` (library, server) and, after `npm run build`, `npm run test:ecrane` (screens, two browser profiles). Both use a local emulator on port 8791, so run them one after the other. `PORT=4333 npx playwright test …` uses another port for the rest.
+
+**Going live** (needs the site's Cloudflare account; only when the user asks):
+
+1. `npx wrangler d1 create apologetica-sync`, then put the id in `wrangler.d1.toml`
+2. `npx wrangler d1 migrations apply apologetica-sync --remote -c wrangler.d1.toml`
+3. Dashboard → the Pages project → Settings → Bindings → D1 database, name `DB`, for Production. A preview needs its own database, or none (it then answers 503)
+4. Deploy after the binding exists: bindings apply only to later deploys
+5. `curl -i -X POST https://<site>/api/sync` must answer 403 with `{"v":1,"eroare":"origine"}`; HTML means the function was not deployed. This does not test the database: create a code on the phone, link the laptop, mark a chapter, see it on the other one
 
 ### Rules
 
