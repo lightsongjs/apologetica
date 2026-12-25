@@ -8,6 +8,8 @@
  * Fără framework și fără stare globală: `fetch`, memoria și ceasul se pot înlocui la teste.
  */
 
+import { eZi } from './inceput';
+
 // ───────────── Codul ─────────────
 
 /** Fără I, L, O (se confundă cu 1 și 0) și fără U (Crockford) */
@@ -102,6 +104,8 @@ export interface Notita {
   [altceva: string]: unknown;
 }
 export interface Ultima { cale: string; nume: string; la?: string; [altceva: string]: unknown }
+/** Ziua din care cititorul își socotește citirea; lipsa ei = n-a ales nimeni */
+export interface Inceput { data: string; la: string; [altceva: string]: unknown }
 
 /** JSON cu cheile în ordine: aceeași înregistrare dă mereu același text */
 export function canonic(v: any): string {
@@ -143,9 +147,9 @@ export function unesteNotita(a: Notita, b: Notita): Notita {
   return d > 0 ? a : b;
 }
 
-/** Ultimul loc; fără `la`, sau cu un ceas luat înainte (`la` după `limita`), e socotit cel mai vechi */
-export function unesteUltima(a: Ultima, b: Ultima, limita = Infinity): Ultima {
-  const la = (u: Ultima) => { const t = timp(u.la); return t > limita ? 0 : t; };
+/** Ultimul loc, sau începutul ales ultima dată; fără `la`, sau cu un ceas luat înainte (`la` după `limita`), e socotit cel mai vechi */
+export function unesteUltima<T extends Ultima | Inceput>(a: T, b: T, limita = Infinity): T {
+  const la = (u: T) => { const t = timp(u.la); return t > limita ? 0 : t; };
   const d = la(a) - la(b) || (canonic(a) > canonic(b) ? 1 : -1);
   return d > 0 ? a : b;
 }
@@ -193,7 +197,7 @@ export type Memorie = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** Unde se ține starea sincronizării (codul, până unde s-a citit, ce are serverul) */
 export const CHEIE_STARE = 'sincronizare';
 /** Crește când aplicația învață un fel nou de înregistrare: se recitește totul de pe server */
-const VERSIUNE_STARE = 1;
+const VERSIUNE_STARE = 2;
 
 /** Revizia de pe server, amprenta înregistrării; la notițe și scrisul, `modificat` și scrisul trimis fără răspuns încă */
 type Loc = [rev: number, amprenta: string, scris?: string, la?: number, inZbor?: string];
@@ -205,7 +209,7 @@ interface Stare {
   cursor: number;
   /** Dată de server; alta decât data trecută = baza a fost dată înapoi dintr-o copie */
   epoca?: string;
-  /** După cheia locală („j:id”, „n:id”, „u:ultima”); „x:” + id-ul de pe server = nu s-a putut citi */
+  /** După cheia locală („j:id”, „n:id”, „u:ultima”, „i:inceput”); „x:” + id-ul de pe server = nu s-a putut citi */
   harta: Record<string, Loc>;
   /** Codul e ales, dar serverul n-a confirmat încă */
   inCreare?: true;
@@ -263,12 +267,16 @@ const eIntrare = (e: any): e is Intrare => typeof e?.id === 'string'
 const eNotita = (n: any): n is Notita => typeof n?.id === 'string' && typeof n.capitol === 'string' && typeof n.text === 'string'
   && (n.nota === undefined || typeof n.nota === 'string') && timp(n.modificat) > 0;
 const eUltima = (u: any): u is Ultima => typeof u?.cale === 'string' && typeof u.nume === 'string';
+const eInceput = (i: any): i is Inceput => eZi(i?.data) && timp(i.la) > 0;
 
-const FELURI = { j: eIntrare, n: eNotita, u: eUltima } as const;
+const FELURI = { j: eIntrare, n: eNotita, u: eUltima, i: eInceput } as const;
 type Fel = keyof typeof FELURI;
-const cheiaLui = (fel: Fel, d: any) => (fel === 'u' ? 'u:ultima' : `${fel}:${d.id}`);
+/** Felurile cu o singură înregistrare: cheia din hartă și cea din localStorage */
+const SINGURE = { u: ['u:ultima', 'ultima-citire'], i: ['i:inceput', 'inceput-citire'] } as const;
+const eSingur = (fel: Fel): fel is keyof typeof SINGURE => Object.hasOwn(SINGURE, fel);
+const cheiaLui = (fel: Fel, d: any) => (eSingur(fel) ? SINGURE[fel][0] : `${fel}:${d.id}`);
 
-interface Local { jurnal: any[]; notite: any[]; ultima: any; dupaCheie: Map<string, any> }
+interface Local { jurnal: any[]; notite: any[]; dupaCheie: Map<string, any> }
 
 function citesteLocal(m: Memorie): Local {
   const lista = (cheie: string): any[] => {
@@ -283,13 +291,16 @@ function citesteLocal(m: Memorie): Local {
     return [];
   };
   const jurnal = lista('jurnal'), notite = lista('notite');
-  let ultima: any = null;
-  try { ultima = JSON.parse(citeste(m, 'ultima-citire') ?? 'null'); } catch (e) { if (e instanceof Esec) throw e; }
   const dupaCheie = new Map<string, any>();
   for (const e of unesteJurnal(jurnal.filter(eIntrare), [])) dupaCheie.set(`j:${e.id}`, e);
   for (const n of unesteNotite(notite.filter(eNotita), [])) dupaCheie.set(`n:${n.id}`, n);
-  if (eUltima(ultima)) dupaCheie.set('u:ultima', ultima);
-  return { jurnal, notite, ultima, dupaCheie };
+  for (const fel of ['u', 'i'] as const) {
+    const [k, cheie] = SINGURE[fel];
+    let d: any = null;
+    try { d = JSON.parse(citeste(m, cheie) ?? 'null'); } catch (e) { if (e instanceof Esec) throw e; }
+    if (FELURI[fel](d)) dupaCheie.set(k, d);
+  }
+  return { jurnal, notite, dupaCheie };
 }
 
 /**
@@ -331,9 +342,10 @@ function scrieLocal(m: Memorie, vechi: Local, nou: Map<string, any>): boolean {
     else scrie(m, cheie, text);
     schimbat = true;
   }
-  const ultima = nou.get('u:ultima');
-  if (ultima && canonic(ultima) !== canonic(vechi.ultima)) {
-    scrie(m, 'ultima-citire', JSON.stringify(ultima));
+  for (const [k, cheie] of Object.values(SINGURE)) {
+    const d = nou.get(k);
+    if (!d || canonic(d) === canonic(vechi.dupaCheie.get(k))) continue;
+    scrie(m, cheie, JSON.stringify(d));
     schimbat = true;
   }
   return schimbat;
@@ -521,7 +533,7 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
           if (date.length > MAX_DATE) { bilant.preaMari.push(cheie); continue; }
           if (marime + date.length + 80 > MAX_PACHET) break;
           marime += date.length + 80;
-          deTrimis.push({ cheie, id, d, date, baza: s.harta[cheie]?.[0] || s.harta[`x:${id}`]?.[0] || 0 });
+          deTrimis.push({ cheie, id, d, date, baza: Math.max(s.harta[cheie]?.[0] ?? 0, s.harta[`x:${id}`]?.[0] ?? 0) });
         }
       }
       if (laZi && !deTrimis.length) {
@@ -609,7 +621,7 @@ async function tura(o: Optiuni, bilant: Bilant): Promise<void> {
 
 function uneste(fel: Fel, aici: any, server: any, loc: Loc | undefined, acumServer: number, nou: Map<string, any>): any {
   if (fel === 'j') return unesteIntrare(aici, server);
-  if (fel === 'u') {
+  if (eSingur(fel)) {
     if (loc && loc[1] === amprenta(canonic(aici))) return server;
     return unesteUltima(aici, server, (acumServer || Date.now()) + 300_000);
   }

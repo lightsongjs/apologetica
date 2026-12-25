@@ -55,9 +55,9 @@ export const procente = (p: number) => (p > 0 && p < 1 ? 'sub 1%' : `${Math.floo
  * Socoteala pentru ecran, cu ritmul așa cum se arată: minute întregi, sau cel adevărat când e sub un minut.
  * Datele și țintele pornesc de la el, ca să nu contrazică ritmul scris lângă ele. `incercat`: minutele din cursor.
  */
-export function socoteste(jurnal: IntrareJurnal[], cuvinte: Record<string, number>, azi: string, incercat?: number): Calcul {
-  const rez = calculeaza(jurnal, cuvinte, azi, incercat);
-  return rez.ritm && rez.ritm >= 1 ? calculeaza(jurnal, cuvinte, azi, Math.round(rez.ritm)) : rez;
+export function socoteste(jurnal: IntrareJurnal[], cuvinte: Record<string, number>, azi: string, incercat?: number, inceput = START): Calcul {
+  const rez = calculeaza(jurnal, cuvinte, azi, incercat, inceput);
+  return rez.ritm && rez.ritm >= 1 ? calculeaza(jurnal, cuvinte, azi, Math.round(rez.ritm), inceput) : rez;
 }
 
 /** Ce cere o țintă, mereu în sus și fără legătură cu ritmul, și cât lipsește până acolo de la ritmul arătat. */
@@ -71,9 +71,10 @@ export function minuteTinta(t: { minutePeZi: number; atinsa: boolean }, ritm: nu
   };
 }
 
-/** Cheamă `f` când citirile sau ziua s-au putut schimba fără ca pagina să știe: altă filă, alt dispozitiv, întoarcerea la ea, miezul nopții. */
+/** Cheamă `f` când citirile, începutul ales sau ziua s-au putut schimba fără ca pagina să știe: altă filă, alt dispozitiv, întoarcerea la ea, miezul nopții. */
 export function laSchimbare(f: () => void) {
-  window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'jurnal' || e.key === 'citite') f(); });
+  window.addEventListener('storage', (e) => { if (e.key === null || ['jurnal', 'citite', 'inceput-citire'].includes(e.key)) f(); });
+  window.addEventListener('inceput-schimbat', f);
   window.addEventListener('date-aduse', f); // sincronizarea, din fila asta
   window.addEventListener('pageshow', (e) => { if (e.persisted) f(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) f(); });
@@ -94,8 +95,8 @@ const locul = (c: Carte, n: number): Loc => ({
  * sau, dacă l-ai citit deja, primul necitit de după el. După începutul provocării contează doar
  * citirile de atunci încoace. Psalmii au legătura lor.
  */
-export function deUndeContinui(carti: Carte[], jurnal: Intrare[], azi: string, ultimaCale?: string): Loc[] {
-  const bune = jurnal.filter((i) => azi < START || i.data >= START);
+export function deUndeContinui(carti: Carte[], jurnal: Intrare[], azi: string, ultimaCale?: string, inceput = START): Loc[] {
+  const bune = jurnal.filter((i) => azi < inceput || i.data >= inceput);
   const citite = new Set(bune.map((i) => i.capitol));
   const ultima = ultimaCale?.split('/').slice(-2).join('/');
   return (['VT', 'NT'] as const).flatMap((t) => {

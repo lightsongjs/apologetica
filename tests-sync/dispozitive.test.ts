@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canonic, creeaza, deconecteaza, leaga, sincronizeaza, stare, stergeDePeServer, type Optiuni } from '../src/lib/sincronizare';
+import { ascundeId, canonic, creeaza, cripteaza, deconecteaza, deriva, leaga, sincronizeaza, stare, stergeDePeServer, type Optiuni } from '../src/lib/sincronizare';
 import { dupaId, intrare, Memorie, notita, ora, server, zaruri, type Server } from './ajutoare';
 
 let s: Server;
@@ -362,6 +362,84 @@ test('ce nu înțelege aplicația rămâne neatins; JSON stricat se pune deopart
   assert.equal(b.memorie.json('notite').length, 1);
   assert.equal(a.memorie.json('jurnal').length, 1);
   assert.ok([...a.memorie.m].some(([k, v]) => k.startsWith('jurnal-stricate-') && v === '[{'));
+});
+
+const inceput = (data: string, la: string) => ({ data, la: `2026-12-${la}:00.000Z` });
+const ales = (o: { memorie: Memorie }) => o.memorie.json('inceput-citire');
+
+test('începutul citirii: ajunge peste tot, lipsa lui nu-l șterge, câștigă ultima alegere', async () => {
+  const vechi = inceput('2026-12-10', '20T08:00'), nou = inceput('2026-12-20', '20T09:00');
+  for (const ordine of [[0, 1], [1, 0]]) {
+    const { d } = await pereche(3);
+    const [a, b, c] = d;
+    a.memorie.pune('inceput-citire', inceput('2026-12-01', '19T08:00'));
+    await bine(a);
+    assert.equal((await bine(b)).schimbat, true);
+    await bine(c); await bine(a);
+    for (const x of d) assert.equal(ales(x).data, '2026-12-01');
+    // Schimbat în două locuri înainte să se întâlnească
+    a.memorie.pune('inceput-citire', vechi);
+    b.memorie.pune('inceput-citire', nou);
+    for (const i of [...ordine, ...ordine, 2]) await bine(d[i]);
+    for (const x of d) assert.deepEqual(ales(x), nou, `${ordine}`);
+    // Un ceas luat înainte nu câștigă în fața unei alegeri făcute în același timp
+    a.memorie.pune('inceput-citire', { data: '2026-12-24', la: '2099-01-01T00:00:00.000Z' });
+    b.memorie.pune('inceput-citire', inceput('2026-12-21', '20T10:00'));
+    for (const i of [...ordine, ...ordine, 2]) await bine(d[i]);
+    for (const x of d) assert.equal(ales(x).data, '2026-12-21', `${ordine}`);
+    // Dispărut dintr-o memorie golită pe jumătate: vine înapoi
+    c.memorie.removeItem('inceput-citire');
+    await bine(c);
+    assert.equal(ales(c).data, '2026-12-21');
+  }
+});
+
+test('un început nevalid nu circulă și nu încurcă sincronizarea', async () => {
+  const { d: [a, b], cod } = await pereche();
+  const la = '2026-12-20T08:00:00.000Z';
+  a.memorie.pune('jurnal', [intrare('a')]);
+  for (const rau of ['{', '"2027-01-01"', ...[{ data: '2027-02-30', la }, { data: '2027-13-01', la }, { data: '1.1.2027', la }, { data: '2027-01-01' }, { data: '2027-01-01', la: 'ieri' }].map((x) => JSON.stringify(x))]) {
+    a.memorie.setItem('inceput-citire', rau);
+    await bine(a); await bine(b);
+    assert.equal(ales(b), null, rau);
+    assert.equal(a.memorie.getItem('inceput-citire'), rau);
+  }
+  assert.equal(b.memorie.json('jurnal').length, 1);
+
+  // Ajuns totuși pe server, peste unul bun: nu se scrie nicăieri, iar următoarea alegere îl înlocuiește
+  b.memorie.pune('inceput-citire', inceput('2026-12-01', '19T08:00'));
+  await bine(b);
+  const chei = await deriva(cod), id = await ascundeId(chei, 'i:inceput');
+  const nr = (await s.db.prepare('SELECT max(nr) AS n FROM conturi').first()).n;
+  await s.db.prepare('UPDATE conturi SET rev = rev + 1 WHERE nr = ?').bind(nr).run();
+  await s.db.prepare('UPDATE inregistrari SET date = ?, rev = (SELECT rev FROM conturi WHERE nr = ?2) WHERE cont = ?2 AND id = ?3')
+    .bind(await cripteaza(chei, id, { t: 'i', d: { data: '2027-02-30', la } }), nr, id).run();
+  await bine(b);
+  assert.equal(ales(b).data, '2026-12-01');
+  b.memorie.pune('inceput-citire', inceput('2026-12-05', '21T08:00'));
+  await bine(b); await bine(a);
+  assert.equal(ales(a).data, '2026-12-05');
+});
+
+test('aplicația actualizată recitește începutul pe care versiunea veche nu-l înțelegea', async () => {
+  // Cu o alegere făcută chiar după actualizare, sau fără; cea mai veche nu trece peste cea de pe server
+  for (const aici of [null, inceput('2026-12-01', '19T08:00'), inceput('2026-12-22', '22T08:00')]) {
+    const { d: [a, b], cod } = await pereche();
+    a.memorie.pune('jurnal', [intrare('a')]);
+    a.memorie.pune('inceput-citire', inceput('2026-12-10', '20T08:00'));
+    await bine(a); await bine(b);
+    // Starea lui b, așa cum o lasă versiunea 1
+    const st = b.memorie.json('sincronizare');
+    const { 'i:inceput': [rev], ...harta } = st.harta;
+    b.memorie.pune('sincronizare', { ...st, v: 1, harta: { ...harta, [`x:${await ascundeId(await deriva(cod), 'i:inceput')}`]: [rev, ''] } });
+    b.memorie.removeItem('inceput-citire');
+    if (aici) b.memorie.pune('inceput-citire', aici);
+    await bine(b); await bine(a);
+    const asteptat = aici?.data === '2026-12-22' ? '2026-12-22' : '2026-12-10';
+    assert.deepEqual([ales(a).data, ales(b).data], [asteptat, asteptat]);
+    const r = await bine(b);
+    assert.deepEqual([r.primite, r.trimise], [0, 0]);
+  }
 });
 
 test('la întâmplare: trei dispozitive, căderi, ceasuri greșite; toate ajung la fel și niciun text nu se pierde', async () => {

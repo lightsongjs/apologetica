@@ -54,11 +54,11 @@ export function peScurt(): string {
 }
 
 /**
- * Șterge de pe dispozitiv citirile, notițele și urmele lor. Se cheamă numai după deconectare:
+ * Șterge de pe dispozitiv citirile, notițele, începutul ales și urmele lor. Se cheamă numai după deconectare:
  * nu lasă semne de ștergere, deci celelalte dispozitive nu pierd nimic.
  */
 export function golesteDispozitivul() {
-  const ale = /^(jurnal|citite|notite|ultima-citire|pwa-last-path|pwa-scroll-path|pwa-scroll-y)$|^notite-ciorne$|^(jurnal|notite)-stricate-/;
+  const ale = /^(jurnal|citite|notite|ultima-citire|inceput-citire|pwa-last-path|pwa-scroll-path|pwa-scroll-y)$|^notite-ciorne$|^(jurnal|notite)-stricate-/;
   for (const cheie of Object.keys(localStorage)) if (ale.test(cheie)) localStorage.removeItem(cheie);
   for (const cheie of ['stea-noua', 'ciorna-vazuta', 'pwa-reluat']) sessionStorage.removeItem(cheie);
   for (const e of ['date-aduse', 'notite-schimbate']) window.dispatchEvent(new Event(e));

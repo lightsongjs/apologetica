@@ -50,8 +50,9 @@ const { maxim } = Astro.props;
 </style>
 
 <script>
-  import { calculeaza, START } from '../lib/plan-citire';
+  import { calculeaza } from '../lib/plan-citire';
   import { altaZi, dateDinPagina, laSchimbare, minute, socoteste, ziua, type Intrare } from '../lib/citirea-ui';
+  import { inceput } from '../lib/inceput';
 
   const radacina = document.querySelector<HTMLElement>('.istoric')!;
   const el = <T extends HTMLElement = HTMLElement>(s: string) => radacina.querySelector<T>(s)!;
@@ -85,17 +86,18 @@ const { maxim } = Astro.props;
     function arata() {
       const azi: string = c.azi();
       const jurnal: Intrare[] = c.jurnal();
-      const rez = socoteste(jurnal, cuvinte, azi);
+      const start = inceput();
+      const rez = socoteste(jurnal, cuvinte, azi, undefined, start);
 
-      // Barele arată chiar zilele din medie: până ieri, dacă azi n-a citit încă; dinainte de START, doar loc gol
+      // Barele arată chiar zilele din medie: până ieri, dacă azi n-a citit încă; dinainte de început, doar loc gol
       const cititAzi = rez.zile.at(-1)!.capitole.length > 0;
-      const bare = cititAzi ? rez.zile : calculeaza(jurnal, cuvinte, altaZi(azi, -1)).zile;
-      const socotiteInMedie = bare.filter((z) => z.data >= START);
+      const bare = cititAzi ? rez.zile : calculeaza(jurnal, cuvinte, altaZi(azi, -1), undefined, start).zile;
+      const socotiteInMedie = bare.filter((z) => z.data >= start);
       const maxMinute = Math.max(1, ...bare.map((z) => z.minute));
       el('.ist-grafic').hidden = !rez.zileRitm;
-      el('.ist-grafic h2').textContent = rez.zileRitm < 14 ? `De pe ${ziua(START, azi)}` : cititAzi ? 'Ultimele 14 zile' : 'Ultimele 14 zile, până ieri';
+      el('.ist-grafic h2').textContent = rez.zileRitm < 14 ? `De pe ${ziua(start, azi)}` : cititAzi ? 'Ultimele 14 zile' : 'Ultimele 14 zile, până ieri';
       el('.ist-bare').innerHTML = bare
-        .map((z) => z.data < START ? '<span></span>' : `<span title="${ziua(z.data, azi)}: ${Math.round(z.minute)} min"><i ${z.minute ? '' : 'data-gol'} style="height:${z.minute ? Math.max(4, (z.minute / maxMinute) * 84) : 2}px"></i>${Number(z.data.slice(8))}</span>`)
+        .map((z) => z.data < start ? '<span></span>' : `<span title="${ziua(z.data, azi)}: ${Math.round(z.minute)} min"><i ${z.minute ? '' : 'data-gol'} style="height:${z.minute ? Math.max(4, (z.minute / maxMinute) * 84) : 2}px"></i>${Number(z.data.slice(8))}</span>`)
         .join('');
       el('.ist-bare').setAttribute('aria-label', `Minute citite pe zi: ${socotiteInMedie.map((z) => `${ziua(z.data, azi)}, ${Math.round(z.minute)}`).join('; ')}`);
       el('.ist-medie').textContent =
@@ -119,18 +121,18 @@ const { maxim } = Astro.props;
       // Capitolele care se numără, zi cu zi, din aceeași socoteală ca țintele
       const socotite = new Map<string, { minute: number; capitole: string[] }>();
       const primaZi = [...peZi.keys()].reduce((a, b) => (a < b ? a : b), azi);
-      for (let capat = azi; capat >= START && capat >= primaZi; capat = altaZi(capat, -14)) {
-        for (const z of calculeaza(jurnal, cuvinte, capat).zile) socotite.set(z.data, z);
+      for (let capat = azi; capat >= start && capat >= primaZi; capat = altaZi(capat, -14)) {
+        for (const z of calculeaza(jurnal, cuvinte, capat, undefined, start).zile) socotite.set(z.data, z);
       }
       // Zilele goale se arată doar în ultimele două săptămâni
-      if (peZi.size) for (const z of rez.zile) if (z.data >= START && !peZi.has(z.data)) peZi.set(z.data, []);
+      if (peZi.size) for (const z of rez.zile) if (z.data >= start && !peZi.has(z.data)) peZi.set(z.data, []);
 
       const toate = [...peZi.keys()].sort().reverse();
       const zile = toate.slice(0, maxim);
       let hotar = false;
       const lista = zile.map((data) => {
         const randuri = peZi.get(data)!.sort((a, b) => a.ordine - b.ordine);
-        const inainte = data < START;
+        const inainte = data < start;
         const { minute: min = 0, capitole = [] } = socotite.get(data) ?? {};
         const vii = randuri.filter((r) => !r.stearsa);
         const bune = vii.filter((r) => inainte || capitole.includes(r.capitol));
@@ -145,7 +147,7 @@ const { maxim } = Astro.props;
         const deschide = deschisa === data;
         const nume = `${data === azi ? 'Azi, ' : ''}${ziua(data, azi, data !== azi)}`;
         const cap = `<span class="titlu">${nume}</span>${inainte ? '' : `<strong>${Math.round(min)} min</strong>`}`;
-        const despartitor = inainte && !hotar && rez.inceput ? `<li class="ist-hotar ct-nota">Dinainte de ${ziua(START, azi)}. Au aprins stele, dar nu intră în ținte.</li>` : '';
+        const despartitor = inainte && !hotar && rez.inceput ? `<li class="ist-hotar ct-nota">Dinainte de ${ziua(start, azi)}. Au aprins stele, dar nu intră în ținte.</li>` : '';
         hotar ||= inainte;
         return `${despartitor}<li data-zi="${data}">
           <h3>${randuri.length
@@ -164,7 +166,7 @@ const { maxim } = Astro.props;
       const gol = el('.ist-gol');
       gol.hidden = peZi.size > 0;
       gol.textContent = `Nicio citire încă. Apasă „Am citit” la sfârșitul unui capitol și ziua apare aici.${
-        rez.inceput ? '' : ` Provocarea începe pe ${ziua(START, azi)}.`}`;
+        rez.inceput ? '' : ` Provocarea începe pe ${ziua(start, azi)}.`}`;
       el('.ist-tot').hidden = toate.length <= maxim;
       radacina.hidden = false;
     }

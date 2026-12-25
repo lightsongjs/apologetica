@@ -1,14 +1,15 @@
 /**
- * Provocarea: toată Biblia, fără Psalmi, de la 1 ianuarie 2027, cu patru ținte deodată.
+ * Provocarea: toată Biblia, fără Psalmi, cu patru ținte deodată, socotite de la ziua în care începe.
  * Doar calcule. Datele sunt text 'YYYY-MM-DD', socotite în UTC, ca fusul și ora de vară să nu mute o zi.
  */
+/** Începutul, cât timp cititorul n-a ales altul (vezi inceput.ts). */
 export const START = '2027-01-01';
 export const CUVINTE_PE_MINUT = 200;
 export const TINTE = [
-  { id: '3l', nume: '3 luni', data: '2027-03-31' },
-  { id: '4l', nume: '4 luni', data: '2027-04-30' },
-  { id: '6l', nume: '6 luni', data: '2027-06-30' },
-  { id: '1a', nume: '1 an', data: '2027-12-31' },
+  { id: '3l', nume: '3 luni', luni: 3 },
+  { id: '4l', nume: '4 luni', luni: 4 },
+  { id: '6l', nume: '6 luni', luni: 6 },
+  { id: '1a', nume: '1 an', luni: 12 },
 ];
 /** Ritmul e media ultimelor atâtea zile. */
 const FEREASTRA = 14;
@@ -65,16 +66,25 @@ const ULTIMA_ZI = nr('9999-12-31');
 /** Cât se iartă la rotunjit în sus: 365,0000001 zile sunt 365. */
 const EPS = 1e-6;
 
+/** Ultima zi din cele `luni` luni începute la `start`: 1 ianuarie → 31 martie, 25 decembrie → 24 martie. */
+export function dataTinta(start: string, luni: number): string {
+  const [an, luna, zi] = start.split('-').map(Number);
+  // Unde ziua dinainte nu există (30 februarie), sfârșitul lunii
+  const ultima = new Date(Date.UTC(an, luna + luni, 0)).getUTCDate();
+  return text(Date.UTC(an, luna - 1 + luni, Math.min(zi - 1, ultima)) / ZI);
+}
+
 export function calculeaza(
   jurnal: Intrare[],
   cuvinte: Record<string, number>,
   azi: string,
   ritmFortat?: number,
+  inceput = START,
 ): Calcul {
-  // Fiecare capitol o singură dată, în prima zi în care a fost citit de la START încoace
+  // Fiecare capitol o singură dată, în prima zi în care a fost citit de la început încoace
   const prima = new Map<string, string>();
   for (const { capitol, data, sters } of jurnal) {
-    if (sters || data < START || data > azi || !Object.hasOwn(cuvinte, capitol)) continue;
+    if (sters || data < inceput || data > azi || !Object.hasOwn(cuvinte, capitol)) continue;
     const stiuta = prima.get(capitol);
     if (!stiuta || data < stiuta) prima.set(capitol, data);
   }
@@ -94,7 +104,7 @@ export function calculeaza(
   const cuvinteRamase = cuvinteTotal - cuvinteCitite;
   const terminat = capitoleTotal > 0 && capitoleRamase === 0;
 
-  const start = nr(START);
+  const start = nr(inceput);
   const acum = nr(azi);
   const cititAzi = peZi.has(azi);
 
@@ -109,7 +119,7 @@ export function calculeaza(
   }
   ritm = ritmFortat ?? ritm;
 
-  // Înainte de START, totul se socotește ca din prima zi
+  // Înainte de început, totul se socotește ca din prima zi
   const deLa = Math.max(acum, start);
   // Prima zi în care mai poate citi: azi, dacă n-a citit încă
   const primaZi = cititAzi ? deLa + 1 : deLa;
@@ -122,7 +132,8 @@ export function calculeaza(
     if (n <= ULTIMA_ZI) dataFinal = text(n);
   }
 
-  const tinte = TINTE.map((t): TintaCalculata => {
+  const tinte = TINTE.map(({ id, nume, luni }): TintaCalculata => {
+    const t = { id, nume, data: dataTinta(inceput, luni) };
     const trecuta = azi > t.data;
     // Același lucru cu „minutele cerute <= ritm”, dar nu poate contrazice data arătată
     const atinsa = dataFinal !== null && dataFinal <= t.data;
@@ -145,7 +156,7 @@ export function calculeaza(
   }
 
   return {
-    inceput: azi >= START,
+    inceput: azi >= inceput,
     zilePanaLaStart: Math.max(0, start - acum),
     capitoleCitite: prima.size,
     capitoleTotal,

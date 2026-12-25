@@ -198,6 +198,23 @@ test('singură, după o citire; pe celălalt ecran apar fără reîncărcare cit
   await istoric.close();
 });
 
+test('începutul ales pe telefon pleacă singur; calculatorul îl arată fără reîncărcare', async () => {
+  const tel = await t.context().newPage(), pc = await calc.newPage();
+  for (const p of [tel, pc]) await p.goto(`${SITE}/biblia/citirea/`);
+  await tel.waitForTimeout(1500); // sincronizarea de la deschidere
+  const reusit = (await mers(tel)).reusit;
+  await tel.locator('#ct-schimba').click();
+  await tel.locator('#ct-zi').fill('2026-12-20');
+  await tel.locator('#ct-alege [type=submit]').click();
+  await expect(tel.locator('#ct-inceput-text')).toContainText('20 decembrie');
+  await expect.poll(async () => (await mers(tel)).reusit, { timeout: 15_000 }).not.toBe(reusit);
+  await acum(c); // sincronizează altă filă a calculatorului
+  await expect(pc.locator('#ct-inceput-text')).toContainText('20 decembrie');
+  await expect(pc.locator('[data-tinta="3l"] .tinta-data')).toContainText('19 martie');
+  await tel.close();
+  await pc.close();
+});
+
 test('două file deodată: lucrează una singură', async () => {
   const alta = await calc.newPage();
   await alta.goto(`${SITE}/biblia/citirea/`);
@@ -401,6 +418,7 @@ test('deconectarea: păstrează sau șterge de aici, iar celălalt dispozitiv nu
   await expect(c.locator('#cod-stare')).toHaveText('Sincronizat acum.');
   assert.equal((await memoria(c, 'notite')).filter((n: any) => !n.sters).length, 2, 'reconectat fără dubluri');
 
+  assert.ok(await memoria(c, 'inceput-citire'), 'golirea de mai jos are ce șterge');
   // Ceva netrimis, fără internet: se spune înainte de ștergere
   await calc.setOffline(true);
   await c.evaluate(() => (window as any).__citite.adauga('marcu/1', '2026-12-25'));

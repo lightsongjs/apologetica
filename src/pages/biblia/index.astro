@@ -816,8 +816,8 @@ const date = { versete, chipuri, peRand, numeCarte };
   import { praznicul, praznicUrmator, ziuaDinAn, ziUTC } from '../../lib/calendar';
   import { salturi } from '../../lib/referinta';
   import { PRAZNUIRI } from '../../lib/chipuri';
-  import { START } from '../../lib/plan-citire';
   import { cate, dateDinPagina, deUndeContinui, minuteTinta, procente, socoteste, ziua } from '../../lib/citirea-ui';
+  import { inceput } from '../../lib/inceput';
 
   const date = JSON.parse(document.getElementById('date-azi')!.textContent!);
   const el = (id: string) => document.getElementById(id)!;
@@ -829,7 +829,8 @@ const date = { versete, chipuri, peRand, numeCarte };
     const { carti, cuvinte } = dateDinPagina();
     const azi: string = w.__citite.azi();
     const jurnal = w.__citite.jurnal();
-    const rez = socoteste(jurnal, cuvinte, azi);
+    const start = inceput();
+    const rez = socoteste(jurnal, cuvinte, azi, undefined, start);
     const tinta = rez.tinte.find((t) => t.id === rez.tintaUrmata);
 
     const scrie = (cat: string, ce: string, titlu: string, sub: string) => {
@@ -840,7 +841,7 @@ const date = { versete, chipuri, peRand, numeCarte };
     };
     if (!rez.inceput) {
       const [numar, ...cuvant] = cate(rez.zilePanaLaStart, '1 zi', 'zile').split(' ');
-      scrie(numar, cuvant.join(' '), `Începi pe ${ziua(START, START)}`, 'Toată Biblia, cu 4 ținte');
+      scrie(numar, cuvant.join(' '), `Începi pe ${ziua(start, start)}`, 'Toată Biblia, cu 4 ținte');
     } else {
       const cat = procente(rez.procent).replace('sub ', '<');
       if (rez.terminat) scrie(cat, 'citit', 'Ai citit toată Biblia', `Ai terminat pe ${ziua(rez.dataFinal!, azi)}`);
@@ -855,7 +856,7 @@ const date = { versete, chipuri, peRand, numeCarte };
 
     let ultima: string | undefined;
     try { ultima = JSON.parse(localStorage.getItem('ultima-citire')!)?.cale; } catch { /* nimic de continuat */ }
-    const locuri = deUndeContinui(carti, jurnal, azi, ultima);
+    const locuri = deUndeContinui(carti, jurnal, azi, ultima, start);
     const rand = el('azi-continua');
     rand.textContent = 'Continuă ';
     for (const l of locuri) {
@@ -956,7 +957,7 @@ const date = { versete, chipuri, peRand, numeCarte };
 
   arataZiua();
 
-  // Citiri venite de pe alt dispozitiv sau din altă filă
+  // Citiri sau alt început, venite de pe alt dispozitiv sau din altă filă
   function reface() {
     const continui = arataCitirea();
     steaua = praznicAzi || continui[0]?.cheie || '';
@@ -965,7 +966,7 @@ const date = { versete, chipuri, peRand, numeCarte };
     deseneaza?.();
   }
   window.addEventListener('date-aduse', reface);
-  window.addEventListener('storage', (e) => { if (e.key === null || e.key === 'jurnal' || e.key === 'ultima-citire') reface(); });
+  window.addEventListener('storage', (e) => { if (e.key === null || ['jurnal', 'ultima-citire', 'inceput-citire'].includes(e.key)) reface(); });
 
   // Aplicația rămasă deschisă peste noapte trece singură la ziua nouă
   const deschisa = new Date().toDateString();

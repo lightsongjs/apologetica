@@ -237,13 +237,13 @@ Order: search (the reason people open it), one compact row for the reading chall
 - **Rereading** updates the date of the star; a second tap on the same day undoes it. `localStorage.ultima-citire` (`{cale, nume, la}`, `la` = ISO time) is the last chapter reached („Continuă”); a page reloaded, or reopened by the app itself, does not move it. No accounts. Without a personal code, clearing browser data clears the stars.
 - **Autoscroll** (`lib/derulare.ts`, ported from the Canon project): „Derulează” in the chapter's bottom bar; stops at the chapter's star unless „skip_next” is on. Keys `derulare-viteza`, `derulare-continua`.
 - **Great feasts** show their Gospel (`lib/calendar.ts`, includes the Pascha computation). It is *not* the full lectionary, so never label it as such.
-- **Citirea ta** (`/biblia/citirea`, history at `/biblia/citirea/istoric`): the whole Bible without Psalms from 1 January 2027, four targets at once, no daily goal. All arithmetic is in `lib/plan-citire.ts`; dates, plurals, rounding and „Continuă” in `lib/citirea-ui.ts`. Word counts are embedded by `DateCitire.astro`; chapter pages fetch `/biblia/api/cuvinte.json` only when needed.
+- **Citirea ta** (`/biblia/citirea`, history at `/biblia/citirea/istoric`): the whole Bible without Psalms, four targets at once, no daily goal. It starts on 1 January 2027 (`START`) unless the reader picks another day (`localStorage.inceput-citire`, `{data, la}`, through `lib/inceput.ts`); the targets are 3, 4, 6 and 12 months from the start. Pass `inceput()` to `calculeaza`, `socoteste` and `deUndeContinui`, read again on every redraw: without it they silently use the default. All arithmetic is in `lib/plan-citire.ts`; dates, plurals, rounding and „Continuă” in `lib/citirea-ui.ts`. Word counts are embedded by `DateCitire.astro`; chapter pages fetch `/biblia/api/cuvinte.json` only when needed.
 - **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
 - The first opening of the installed app each day lands here; later openings resume the last page.
 
 ### Sync: one reader, several devices
 
-Readings, notes and „Continuă” can follow a 16-character personal code (`/biblia/citirea/cod`, „Dispozitivele tale”). localStorage stays the source; sync only merges. Without a code nothing is sent.
+Readings, notes, „Continuă” and the chosen start date can follow a 16-character personal code (`/biblia/citirea/cod`, „Dispozitivele tale”). localStorage stays the source; sync only merges. Without a code nothing is sent.
 
 | Piece | Role |
 |-------|------|
@@ -254,6 +254,8 @@ Readings, notes and „Continuă” can follow a 16-character personal code (`/b
 | `lib/qr.ts` | QR made on the device, never by an outside service |
 
 - After a sync that brought something, `date-aduse` and `notite-schimbate` fire on `window`. **Any screen showing readings must redraw on `date-aduse`** (`laSchimbare` already does). Code that writes readings, notes or the last place fires `jurnal-schimbat`, `notite-schimbate` or `ultima-schimbata`.
+- The start date is `localStorage.inceput-citire` (`{data, la}`, `la` = ISO time of the change); the latest change wins. No key means nobody chose, and never overrides a choice: to go back to the default, write that date, do not remove the key. The screen fires `inceput-schimbat`.
+- A new kind of record goes in `FELURI`, and `VERSIUNE_STARE` goes up, so devices reread what an older version could not understand (`x:` entries).
 - The code never goes in a path, query, log or other storage key. The QR link carries it after `#cod=`; the first script in `Base.astro` takes it out of the address at once, and the reader confirms before linking. The browser has already written the full link in its own history, which a page cannot clean. Accepted: the QR is for the reader's own phone, where the code is stored anyway; on someone else's computer the page asks to type it. Only a one-time token kept on the server would fix it, and that is not worth another endpoint.
 - An iPhone app on the home screen has its own storage, apart from Safari, where the camera opens links: the page says to type the code in the app.
 - Every write to a note must move `modificat` forward (`notite.ts` does): a server version with an older one is taken as a replay, and both texts are kept.

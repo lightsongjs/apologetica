@@ -112,7 +112,7 @@ function programeaza(ms: number) {
 
 /** O dată pe pagină, din Base.astro */
 export function porneste() {
-  for (const e of ['jurnal-schimbat', 'notite-schimbate']) window.addEventListener(e, () => programeaza(3000));
+  for (const e of ['jurnal-schimbat', 'notite-schimbate', 'inceput-schimbat']) window.addEventListener(e, () => programeaza(3000));
   // Derulând prin capitole, locul se schimbă des
   window.addEventListener('ultima-schimbata', () => programeaza(15_000));
   window.addEventListener('online', () => {

@@ -414,3 +414,108 @@ test('mai multe capitole recitite: la plural', async ({ page }) => {
   ], '/biblia/citirea/istoric/');
   await expect(page.locator('[data-zi="2027-01-05"] .ist-rand')).toHaveText(['Ioan 1–3, recitite', 'Iuda 1, recitit']);
 });
+
+// ───────────── Ziua de început, aleasă de cititor ─────────────
+
+const alegerea = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('inceput-citire')!));
+const alege = async (page: Page, zi: string) => {
+  await page.locator('#ct-schimba').click();
+  await page.locator('#ct-zi').fill(zi);
+  await page.getByRole('button', { name: 'Salvează' }).click();
+};
+const cititeNT = (page: Page) => page.locator('[data-testament=NT] .parcurs-cat');
+
+test('„Începe de azi”: se vede în citirea ta, pe prima pagină, la capitol și în istoric', async ({ page }) => {
+  await deschide(page, '2026-12-25', pe('2026-12-24', 'ioan/1'));
+  await page.getByRole('button', { name: 'Începe de azi' }).click();
+  await expect(page.locator('#ct-incepe')).toBeHidden();
+  await expect(page.locator('#ct-data')).toBeFocused();
+  await expect(page.locator('#ct-data')).toHaveText('0%');
+  await expect(page.locator('#ct-inceput-text')).toHaveText('Ai început azi, 25 decembrie.');
+  await expect(page.locator('.tinta-data')).toHaveText(['24 martie 2027', '24 aprilie 2027', '24 iunie 2027', '24 decembrie 2027']);
+  expect((await alegerea(page)).data).toBe('2026-12-25');
+
+  await page.goto(IUDA);
+  await page.locator('.am-citit').click();
+  await expect(page.locator('.am-citit')).toContainText('azi și sub 1% din Biblie');
+  await page.goto('/biblia/');
+  await expect(page.locator('#citirea')).toContainText('Termini pe');
+  await expect(page.locator('#azi-continua')).toContainText('Continuă');
+  await page.goto('/biblia/citirea/istoric/');
+  await expect(page.locator('.ist-grafic h2')).toHaveText('De pe 25 decembrie');
+  await expect(page.locator('.ist-hotar')).toContainText('Dinainte de 25 decembrie.');
+});
+
+test('o zi trecută numără și citirile de atunci, una mai târzie le lasă pe dinafară', async ({ page }) => {
+  const jurnal = pe('2026-12-20', 'ioan/1', 'ioan/2');
+  await deschide(page, '2026-12-25', jurnal);
+  await alege(page, '2026-12-20');
+  await expect(cititeNT(page)).toHaveText('2 din 260 de capitole');
+  await expect(page.locator('#ct-schimba')).toBeFocused();
+  const intai = await alegerea(page);
+  await page.clock.setFixedTime(new Date('2026-12-24T10:00:00')); // ceasul dat înapoi
+  await alege(page, '2026-12-21');
+  await expect(cititeNT(page)).toHaveText('0 din 260 de capitole');
+  await expect(page.locator('#ct-psalmi')).toContainText('Capitolele se numără de pe 21 decembrie');
+  expect(Date.parse((await alegerea(page)).la)).toBeGreaterThan(Date.parse(intai.la));
+  expect(await jurnalul(page)).toEqual(['ioan/1 2026-12-20', 'ioan/2 2026-12-20']);
+});
+
+test('data greșită, renunțarea și memoria plină nu schimbă nimic', async ({ page }) => {
+  await deschide(page, '2026-12-25', []);
+  await alege(page, '');
+  await expect(page.locator('#ct-zi-eroare')).toContainText('Scrie ziua, luna și anul');
+  await expect(page.locator('#ct-zi')).toBeFocused();
+  await page.locator('#ct-zi').fill('2027-12-26');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ct-zi-eroare')).toContainText('cel mult un an');
+  await page.locator('#ct-zi').fill('2026-12-01');
+  await page.evaluate(() => document.dispatchEvent(new Event('citiri'))); // redesenarea nu șterge ce s-a scris
+  await expect(page.locator('#ct-zi')).toHaveValue('2026-12-01');
+  await page.getByRole('button', { name: 'Renunță' }).click();
+  await expect(page.locator('#ct-alege')).toBeHidden();
+  await expect(page.locator('#ct-schimba')).toBeFocused();
+  expect(await alegerea(page)).toBeNull();
+
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('plin', 'QuotaExceededError'); }; });
+  await page.locator('#ct-incepe').click();
+  await expect(page.locator('#ct-incepe-eroare')).toContainText('Nu s-a putut salva');
+  await alege(page, '2026-12-01');
+  await expect(page.locator('#ct-zi-eroare')).toContainText('Nu s-a putut salva');
+  await expect(page.locator('#ct-data')).toHaveText('1 ianuarie 2027');
+});
+
+test('începutul stricat în memorie: rămâne 1 ianuarie, fără erori', async ({ page }) => {
+  const erori: string[] = [];
+  page.on('pageerror', (e) => erori.push(e.message));
+  await deschide(page, '2026-12-25', []);
+  for (const stricat of ['{', 'null', '[]', '{"data":"2026-02-30","la":"x"}', '{"data":5}']) {
+    await page.evaluate((s) => localStorage.setItem('inceput-citire', s), stricat);
+    await page.reload();
+    await expect(page.locator('#ct-data'), stricat).toHaveText('1 ianuarie 2027');
+  }
+  await page.locator('#ct-incepe').click();
+  await expect(page.locator('#ct-inceput-text')).toContainText('Ai început azi');
+  expect(erori).toEqual([]);
+});
+
+test('începutul schimbat în altă filă ajunge pe toate ecranele deschise', async ({ page }) => {
+  await deschide(page, '2026-12-25', pe('2026-12-25', 'iuda/1'));
+  const file: Page[] = [];
+  for (const cale of ['/biblia/', IUDA, '/biblia/citirea/istoric/', '/biblia/citirea/']) {
+    const fila = await page.context().newPage();
+    await fila.clock.setFixedTime(new Date('2026-12-25T10:00:00'));
+    await fila.goto(cale);
+    file.push(fila);
+  }
+  const [acasa, capitol, istoric, citirea] = file;
+  await expect(acasa.locator('#citirea')).toContainText('Începi pe 1 ianuarie');
+  await expect(capitol.locator('.am-citit')).toContainText('Provocarea începe pe');
+  await expect(istoric.locator('.ist-grafic')).toBeHidden();
+  await expect(citirea.locator('#ct-incepe')).toBeVisible();
+  await page.locator('#ct-incepe').click();
+  await expect(acasa.locator('#citirea')).toContainText('Termini pe');
+  await expect(capitol.locator('.am-citit')).toContainText('din Biblie');
+  await expect(istoric.locator('.ist-grafic h2')).toHaveText('De pe 25 decembrie');
+  await expect(citirea.locator('#ct-incepe')).toBeHidden();
+});

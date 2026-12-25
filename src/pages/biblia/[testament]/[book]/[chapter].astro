@@ -241,8 +241,9 @@ const capitol = capitolHtml({
   import { capitolHtml } from '../../../../lib/capitol-html';
   import { pregatesteDerularea } from '../../../../lib/derulare';
   import { pregatesteSelectia } from '../../../../lib/selectie';
-  import { calculeaza, START } from '../../../../lib/plan-citire';
+  import { calculeaza } from '../../../../lib/plan-citire';
   import { desfaDatele, laSchimbare, minute, procente, ziua } from '../../../../lib/citirea-ui';
+  import { inceput } from '../../../../lib/inceput';
   import { tine, tinut } from '../../../../lib/memorie';
 
   const continut = document.getElementById('chapters-content')!;
@@ -300,6 +301,7 @@ const capitol = capitolHtml({
 
   function arata(buton: HTMLElement) {
     const azi: string = citite.azi();
+    const start = inceput();
     const data: string | undefined = citite.toate()[buton.dataset.cheie!];
     const nota = buton.querySelector('.am-citit-nota')!;
     buton.setAttribute('aria-pressed', String(!!data));
@@ -312,13 +314,13 @@ const capitol = capitolHtml({
       !data ? 'Apasă ca să aprinzi steaua'
       : data > azi ? 'Apasă ca să anulezi' // ceas dat înapoi sau alt fus
       : data !== azi ? 'Apasă dacă l-ai recitit'
-      : azi < START ? `Steaua e aprinsă. Provocarea începe pe ${ziua(START, azi)}.`
+      : azi < start ? `Steaua e aprinsă. Provocarea începe pe ${ziua(start, azi)}.`
       : carte === 'psalmi' ? 'Steaua e aprinsă. Psalmii nu intră în ținte.'
       : 'Steaua e aprinsă pe boltă.';
     nota.textContent = scris;
-    if (data === azi && azi >= START && carte !== 'psalmi') cuvinte().then((c) => {
+    if (data === azi && azi >= start && carte !== 'psalmi') cuvinte().then((c) => {
       if (!c || nota.textContent !== scris) return; // între timp s-a schimbat, sau a apărut o eroare
-      const rez = calculeaza(citite.jurnal(), c, azi);
+      const rez = calculeaza(citite.jurnal(), c, azi, undefined, start);
       const min = Math.round(rez.zile.at(-1)!.minute);
       nota.textContent = rez.terminat
         ? 'Ai citit toată Biblia.'

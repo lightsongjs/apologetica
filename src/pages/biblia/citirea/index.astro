@@ -10,7 +10,7 @@ import { TINTE } from '../../../lib/plan-citire';
   <section slot="banda" class="banda registru px-4 pt-3 pb-8">
     <div id="ct-rezultat" class="ct-lat" aria-live="polite">
       <p id="ct-eticheta">Toată Biblia, fără Psalmi</p>
-      <p id="ct-data" class="titlu text-aur">Citirea ta</p>
+      <p id="ct-data" class="titlu text-aur" tabindex="-1">Citirea ta</p>
       <p id="ct-procent"></p>
     </div>
   </section>
@@ -19,6 +19,11 @@ import { TINTE } from '../../../lib/plan-citire';
     <FaraMemorie />
     <div id="ct" class="ct-coloane" hidden>
       <div class="ct-coloana">
+        <div id="ct-azi" hidden>
+          <button id="ct-incepe" class="ct-buton" type="button">Începe de azi</button>
+          <p id="ct-incepe-eroare" class="ct-eroare" role="alert"></p>
+        </div>
+
         <section id="ct-ritm">
           <label for="ct-cursor">Dacă aș citi <span id="ct-minute"></span> min pe zi</label>
           <input id="ct-cursor" type="range" min="1" max="60" step="1" />
@@ -31,6 +36,17 @@ import { TINTE } from '../../../lib/plan-citire';
         <section id="ct-tinte">
           <h2 class="titlu ct-titlu">Cele 4 ținte</h2>
           <p class="ct-nota mt-1.5">Minutele pe zi de care ai nevoie <span id="ct-de-cand">de acum înainte</span>. <span id="ct-linie"></span></p>
+          <p class="ct-inceput"><span id="ct-inceput-text"></span> <button id="ct-schimba" type="button" class="ct-legatura" aria-label="Schimbă ziua de început">Schimbă</button></p>
+          <form id="ct-alege" novalidate hidden>
+            <label for="ct-zi">Ziua de la care numeri</label>
+            <input id="ct-zi" type="date" min="2000-01-01" aria-describedby="ct-zi-eroare ct-zi-nota" />
+            <p id="ct-zi-eroare" class="ct-eroare" role="alert"></p>
+            <p id="ct-zi-nota" class="ct-nota">Citirile și stelele rămân toate; se schimbă doar numărătoarea și cele 4 termene.</p>
+            <div class="ct-alege-butoane">
+              <button class="ct-buton" type="submit">Salvează</button>
+              <button id="ct-renunta" class="ct-legatura" type="button">Renunță</button>
+            </div>
+          </form>
           <ul>
             {TINTE.map((t) => (
               <li class="tinta" data-tinta={t.id}>
@@ -92,6 +108,17 @@ import { TINTE } from '../../../lib/plan-citire';
   .ct-sub { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
   .ct-sub button { cursor: pointer; white-space: nowrap; }
 
+  .ct-buton { min-height: 3rem; padding: 0.4rem 1.5rem; border-radius: 0.5rem; background: var(--color-primary); color: var(--color-surface); font-weight: 600; cursor: pointer; }
+  .ct-eroare:not(:empty) { margin-top: 0.6rem; color: var(--rubrica); font-weight: 600; }
+  .ct-inceput { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; margin-top: 0.25rem; }
+  .ct-inceput button, #ct-renunta { cursor: pointer; }
+  #ct-alege { padding: 0.9rem 0 1rem; border-bottom: 1px solid var(--linie); }
+  #ct-alege label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+  #ct-zi { width: 100%; max-width: 16rem; min-height: 3rem; padding: 0 0.75rem; border: 2px solid var(--color-primary); border-radius: 0.5rem; background: var(--color-surface); font-size: 1.1rem; }
+  #ct-zi-nota { margin-top: 0.6rem; }
+  .ct-alege-butoane { display: flex; align-items: center; gap: 1.5rem; margin-top: 0.9rem; }
+  #ct-data:focus { outline: none; }
+
   .tinta { padding: 0.8rem 0; border-bottom: 1px solid var(--linie); }
   .tinta-rand { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.95rem; }
   .tinta .titlu { font-size: 1.4rem; margin-right: 0.25rem; }
@@ -118,9 +145,8 @@ import { TINTE } from '../../../lib/plan-citire';
 </style>
 
 <script>
-  import { START } from '../../../lib/plan-citire';
   import { cate, dateDinPagina, minute, minuteTinta, procente, socoteste, ziua, type Intrare } from '../../../lib/citirea-ui';
-
+  import { eZi, inceput, puneInceput } from '../../../lib/inceput';
   import { peScurt } from '../../../lib/sincronizare-ecran';
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -135,10 +161,11 @@ import { TINTE } from '../../../lib/plan-citire';
     function arata() {
       const azi: string = c.azi();
       const jurnal: Intrare[] = c.jurnal();
-      const real = socoteste(jurnal, cuvinte, azi);
-      const rez = incercat === undefined ? real : socoteste(jurnal, cuvinte, azi, incercat);
+      const start = inceput();
+      const real = socoteste(jurnal, cuvinte, azi, undefined, start);
+      const rez = incercat === undefined ? real : socoteste(jurnal, cuvinte, azi, incercat, start);
       const ritmReal = real.ritm ?? 0; // 0: încă n-are ritm
-      const inceputul = ziua(START, azi);
+      const inceputul = ziua(start, azi);
 
       // Capul paginii
       let eticheta: string, mare: string;
@@ -161,6 +188,10 @@ import { TINTE } from '../../../lib/plan-citire';
       el('ct-eticheta').textContent = eticheta;
       el('ct-data').textContent = mare;
       el('ct-procent').textContent = real.terminat ? '' : sub;
+
+      // Începutul; ziua scrisă în formular nu se atinge
+      el('ct-azi').hidden = real.inceput;
+      el('ct-inceput-text').textContent = real.inceput ? `Ai început ${start === azi ? 'azi, ' : 'pe '}${inceputul}.` : `Numărătoarea începe pe ${inceputul}.`;
 
       // Cursorul
       el('ct-ritm').hidden = real.terminat;
@@ -204,8 +235,8 @@ import { TINTE } from '../../../lib/plan-citire';
           : t.atinsa ? 'În grafic' : `Încă ${inca} min pe zi`;
       }
 
-      // Cât s-a citit din fiecare Testament, de la START încoace
-      const citite = new Set(jurnal.filter((i) => i.data >= START && i.data <= azi).map((i) => i.capitol));
+      // Cât s-a citit din fiecare Testament, de la început încoace
+      const citite = new Set(jurnal.filter((i) => i.data >= start && i.data <= azi).map((i) => i.capitol));
       for (const t of ['VT', 'NT']) {
         const ale = carti.filter((b) => b.testament === t && b.inTinta);
         const total = ale.reduce((s, b) => s + b.capitole, 0);
@@ -217,7 +248,7 @@ import { TINTE } from '../../../lib/plan-citire';
       }
       const psalmi = [...citite].filter((k) => k.startsWith('psalmi/')).length;
       el('ct-psalmi').textContent = `Psalmii nu intră în ținte${psalmi ? `: ${psalmi === 1 ? 'unul citit' : `${psalmi} citiți`} separat` : ''}.${
-        real.inceput ? '' : ` Capitolele se numără de pe ${inceputul}.`}`;
+        real.inceput && !jurnal.some((i) => i.data < start) ? '' : ` Capitolele se numără de pe ${inceputul}.`}`;
       el('ct-sincronizat').textContent = peScurt();
       el('ct').hidden = false;
     }
@@ -226,6 +257,42 @@ import { TINTE } from '../../../lib/plan-citire';
 
     cursor.addEventListener('input', () => { incercat = Number(cursor.value); arata(); });
     el('ct-inapoi').addEventListener('click', () => { incercat = undefined; arata(); cursor.focus(); });
+
+    // Ziua de început. Salvată, `inceput-schimbat` redesenează tot, și istoricul de alături
+    const formular = el<HTMLFormElement>('ct-alege');
+    const camp = el<HTMLInputElement>('ct-zi');
+    const NESALVAT = 'Nu s-a putut salva: memoria browserului e plină sau blocată.';
+    const pesteUnAn = () => { const azi: string = c.azi(); return `${Number(azi.slice(0, 4)) + 1}${azi.slice(4)}`; };
+    function deschide(da: boolean) {
+      formular.hidden = !da;
+      el('ct-schimba').hidden = da;
+      el('ct-zi-eroare').textContent = '';
+    }
+    el('ct-incepe').addEventListener('click', () => {
+      const reusit = puneInceput(c.azi());
+      el('ct-incepe-eroare').textContent = reusit ? '' : NESALVAT;
+      if (!reusit) return;
+      deschide(false);
+      el('ct-data').focus({ preventScroll: true }); // butonul a dispărut
+    });
+    el('ct-schimba').addEventListener('click', () => {
+      camp.value = inceput();
+      camp.max = pesteUnAn();
+      deschide(true);
+      camp.focus();
+    });
+    el('ct-renunta').addEventListener('click', () => { deschide(false); el('ct-schimba').focus(); });
+    formular.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const zi = camp.value; // goală și când ziua nu există
+      const eroare = !eZi(zi) ? 'Scrie ziua, luna și anul, din 2000 încoace.'
+        : zi > pesteUnAn() ? 'Poți alege cel mult un an de acum înainte.'
+        : puneInceput(zi) ? '' : NESALVAT;
+      if (!eroare) deschide(false);
+      el('ct-zi-eroare').textContent = eroare;
+      (eroare ? camp : el('ct-schimba')).focus();
+    });
+
     document.addEventListener('citiri', arata);
     arata();
   }

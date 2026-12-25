@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { BOOKS_METADATA } from '../src/lib/bible-books';
 import { cuvinteCapitole } from '../src/lib/cuvinte-capitole';
-import { calculeaza, type Intrare } from '../src/lib/plan-citire';
+import { calculeaza, dataTinta, type Intrare } from '../src/lib/plan-citire';
 
 // ───────────── Cuvintele ─────────────
 
@@ -203,6 +203,24 @@ test('zilele: 14, până azi, peste ora de vară și peste an, în orice fus', (
 test('cu cuvintele adevărate: 782 de mii de cuvinte, cele patru ritmuri de la start', () => {
   const r = calculeaza([], cuvinteCapitole(), zi(1));
   expect(r.tinte.map((t) => Math.round(t.minutePeZi))).toEqual([43, 33, 22, 11]);
+});
+
+test('alt început: termenele pornesc de la el, și la capăt de lună', () => {
+  const termene = (start: string) => [3, 4, 6, 12].map((luni) => dataTinta(start, luni));
+  expect(termene('2027-01-01')).toEqual(['2027-03-31', '2027-04-30', '2027-06-30', '2027-12-31']);
+  expect(termene('2026-12-25')).toEqual(['2027-03-24', '2027-04-24', '2027-06-24', '2027-12-24']);
+  expect(termene('2026-11-30')).toEqual(['2027-02-28', '2027-03-29', '2027-05-29', '2027-11-29']);
+  expect(termene('2027-10-31')).toEqual(['2028-01-30', '2028-02-29', '2028-04-30', '2028-10-30']); // an bisect
+  expect(termene('2028-02-29')).toEqual(['2028-05-28', '2028-06-28', '2028-08-28', '2029-02-28']);
+});
+
+test('alt început: se numără de la el, cu ritmul și zilele lui', () => {
+  const j = [citit(1, '2026-12-20'), citit(2, '2026-12-25')];
+  const r = calculeaza(j, cuvinte, '2026-12-25', undefined, '2026-12-25');
+  expect(r).toMatchObject({ inceput: true, capitoleCitite: 1, zileRitm: 1, ritm: 10 });
+  expect(tinta(r, '1a')).toMatchObject({ data: '2027-12-24', atinsa: true });
+  expect(calculeaza(j, cuvinte, '2026-12-25', undefined, '2026-12-20')).toMatchObject({ capitoleCitite: 2, zileRitm: 6 });
+  expect(calculeaza(j, cuvinte, '2026-12-25', undefined, '2026-12-26')).toMatchObject({ inceput: false, zilePanaLaStart: 1, capitoleCitite: 0 });
 });
 
 // ───────────── Depozitul (window.__citite) ─────────────
