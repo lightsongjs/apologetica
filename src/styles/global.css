@@ -308,6 +308,8 @@ input[type="search"]::-webkit-search-decoration {
   box-decoration-break: clone;
 }
 .dark .evidentiat { background: color-mix(in srgb, var(--color-aur) 34%, transparent); }
+/* Selecția: fără asta, în modul întunecat unele telefoane scriu cu negru pe albastru închis */
+.capitol ::selection { background: color-mix(in srgb, var(--color-primary) 35%, var(--color-bg)); color: var(--color-on-surface); }
 /* Semnul notiței e desenat, nu scris: nu intră în text, la copiere sau în selecție */
 .evidentiat.cu-nota::after {
   content: "";

@@ -8,11 +8,17 @@ import Base from '../../../layouts/Base.astro';
 
   <div class="nt-lat pt-5 pb-10">
     <p id="nt-blocat" class="py-1">Notițele se țin doar pe acest dispozitiv, așa că pagina are nevoie de JavaScript și de voie să țină minte date. Pornește-le pentru acest site sau ieși din modul privat. Textul Bibliei se citește și fără ele.</p>
+    <script is:inline>
+      try {
+        localStorage.getItem('notite'); // aruncă dacă memoria e blocată
+        document.getElementById('nt-blocat').hidden = true;
+      } catch {}
+    </script>
     <p id="nt-stricat" hidden>Notițele salvate pe acest dispozitiv nu se mai pot citi. Nu s-a șters nimic: textul lor a rămas în memoria browserului, iar o notiță nouă nu scrie peste el.</p>
 
     <div id="nt-gol" hidden>
       <h2 class="titlu nt-titlu">Nicio notiță încă</h2>
-      <p class="mt-2 max-w-[60ch]">Deschide un capitol, ține apăsat pe text ca să-l selectezi, apoi alege „Evidențiază” sau „Notiță”. Tot ce păstrezi apare aici.</p>
+      <p class="mt-2 max-w-[60ch]">Deschide un capitol, selectează un text (pe telefon, ține apăsat pe el), apoi alege „Evidențiază” sau „Notiță”. Tot ce păstrezi apare aici.</p>
       <a class="nt-legatura mt-2" href="/biblia/">Deschide Biblia</a>
     </div>
 
@@ -46,7 +52,8 @@ import Base from '../../../layouts/Base.astro';
   .nt-coloane[hidden], #nt-obsidian { display: none; }
   @media (min-width: 56rem) {
     .nt-coloane { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0.75rem; }
-    #nt-obsidian { display: block; }
+    #nt-obsidian:not([hidden]) { display: block; }
+    .nt-schimbate { display: none; } /* scrie deja în dreapta */
   }
   #nt-obsidian pre { padding: 1.25rem; border-radius: 0.5rem; background: var(--color-surface); font-size: 0.95rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -59,7 +66,7 @@ import Base from '../../../layouts/Base.astro';
   .nt-lot .nt-nota { display: block; }
   .nt-lot .nt-legatura { flex: none; }
   #nt-loturi > p { margin: 0.6rem 0 0.25rem; }
-  #nt-export { margin-right: auto; }
+  #nt-export[hidden] { display: none; }
 
   #nt-filtre { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.25rem; }
   #nt-filtre button { min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; background: var(--linie); cursor: pointer; }
@@ -150,9 +157,9 @@ import Base from '../../../layouts/Base.astro';
     const text = `Trimite ${noi.length === 1 ? 'una nouă' : `${noi.length} noi`} în Obsidian`;
 
     if (loturiNoi.length === 1) {
-      el('nt-trimite').replaceChildren(legatura(loturiNoi[0], 'nt-buton', 'trimite', iconita('open_in_new'), text));
+      el('nt-trimite').replaceChildren(legatura(loturiNoi[0], 'nt-buton', 'trimite', iconita('send'), text));
     } else if (noi.length) {
-      const b = buton('nt-buton', 'trimite', () => { lista = lista === 'noi' ? 'inchisa' : 'noi'; arata(); }, iconita('open_in_new'), text);
+      const b = buton('nt-buton', 'trimite', () => { lista = lista === 'noi' ? 'inchisa' : 'noi'; arata(); }, iconita('send'), text);
       b.setAttribute('aria-expanded', String(lista === 'noi'));
       el('nt-trimite').replaceChildren(b);
     } else {
@@ -160,21 +167,23 @@ import Base from '../../../layouts/Base.astro';
     }
 
     const copii: Node[] = [];
+    if (noi.some((n) => n.trimis)) copii.push(h('p', { class: 'nt-nota nt-schimbate' }, 'Ce ai schimbat după trimitere se adaugă încă o dată în Obsidian.'));
     if (lista === 'toate') {
       copii.push(...loturi(note, LIMITA).map((l) => randLot(l, l.ids.every((id) => !noi.some((n) => n.id === id)))));
     } else if (lista === 'noi') {
       const trimise = plecate.flatMap((ids) => loturi(note.filter((n) => ids.includes(n.id) && eTrimisa(n)), LIMITA));
       const ordine = new Map(note.map((n, i) => [n.id, i]));
       // Cu o singură trimitere rămasă, o face butonul de sus
-      copii.push(...[
+      const randuri = [
         ...trimise.map((lot) => ({ lot, trimis: true })),
         ...(loturiNoi.length > 1 || trimise.length ? loturiNoi : []).map((lot) => ({ lot, trimis: false })),
       ]
         .sort((a, b) => ordine.get(a.lot.ids[0])! - ordine.get(b.lot.ids[0])!)
-        .map(({ lot, trimis }) => randLot(lot, trimis)));
-      if (copii.length && noi.length) copii.unshift(h('p', { class: 'nt-nota' }, 'Pe rând: fiecare apăsare deschide Obsidian cu o parte din notițe.'));
+        .map(({ lot, trimis }) => randLot(lot, trimis));
+      if (randuri.length && noi.length) copii.push(h('p', { class: 'nt-nota' }, 'Pe rând: fiecare apăsare deschide Obsidian cu o parte din notițe.'));
+      copii.push(...randuri);
     }
-    if (copii.length && note.some(eTrimisa)) {
+    if (lista !== 'inchisa' && note.some(eTrimisa)) {
       copii.push(h('p', { class: 'nt-nota' }, 'De aici nu se vede dacă textul a ajuns în Obsidian. Dacă lipsește, trimite-l din nou; ce ajunsese deja va apărea de două ori.'));
     }
     if (note.some(eTrimisa) && lista !== 'toate') {

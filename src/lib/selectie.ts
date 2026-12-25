@@ -334,7 +334,7 @@ export function pregatesteSelectia(continut: HTMLElement) {
     if (cuDegetul && !linistit) {
       bara.hidden = true;
       asteptare = window.setTimeout(() => verifica(true), 500);
-    } else window.scrollBy({ top: lipsa, behavior: 'smooth' });
+    } else window.scrollBy({ top: lipsa, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   /** Întoarce câți pixeli lipsesc ca bara să încapă sub selecție. */
@@ -349,13 +349,22 @@ export function pregatesteSelectia(continut: HTMLElement) {
     const spatiu = !cuDegetul ? 10 : sus < 72 ? 88 : 36;
     const limita = window.innerHeight - parseFloat(getComputedStyle(bara).scrollMarginBottom) - bara.offsetHeight;
     const ideal = jos + spatiu;
-    // Sfârșitul selecției e sub ecran: bara stă la marginea de jos
-    const y = jos > window.innerHeight && sus < limita ? limita : ideal;
+    // Ultimul rând e cu totul sub ecran: bara stă la marginea de jos. Dacă se vede măcar o parte din el, textul urcă.
+    const subEcran = ultima.top >= window.innerHeight;
+    let y = subEcran && sus < limita ? limita : ideal;
+    let lipsa = subEcran ? 0 : ideal - limita;
+    // La capătul paginii textul nu mai are cât urca: bara trece deasupra, lăsând loc meniului telefonului.
+    // Se măsoară body, nu scrollHeight: pe acela îl lungește chiar bara.
+    if (lipsa > document.body.getBoundingClientRect().bottom - window.innerHeight + 1) {
+      const deasupra = sus - bara.offsetHeight - (cuDegetul ? 72 : 10);
+      y = deasupra >= 0 ? deasupra : limita;
+      lipsa = 0;
+    }
     const cadru = continut.getBoundingClientRect();
     const x = Math.max(cadru.left, Math.min(cadru.right - bara.offsetWidth, (ultima.left + ultima.right - bara.offsetWidth) / 2));
     bara.style.top = `${Math.round(y + window.scrollY)}px`;
     bara.style.left = `${Math.round(x + window.scrollX)}px`;
-    return jos > window.innerHeight ? 0 : ideal - limita;
+    return lipsa;
   }
 
   document.addEventListener('selectionchange', () => {

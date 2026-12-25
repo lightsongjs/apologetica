@@ -361,6 +361,25 @@ test.describe('pe telefon', () => {
     expect(sus - sel).toBeGreaterThanOrEqual(30);
   });
 
+  test('la capătul paginii, unde textul nu mai poate urca, bara trece deasupra selecției', async ({ page }) => {
+    await page.goto(IOAN3);
+    await page.evaluate(() => {
+      // Pagina se termină chiar la versetul selectat
+      const e = document.querySelector<HTMLElement>('[data-v="20"]')!;
+      e.closest('.capitol')!.prepend(document.querySelector('.am-citit')!); // cheia capitolului
+      for (let x: HTMLElement = e; x !== document.body; x = x.parentElement!) {
+        while (x.nextSibling && !(x.nextSibling as Element).querySelector?.('#sel-bara') && (x.nextSibling as Element).id !== 'sel-bara') x.nextSibling.remove();
+        Object.assign(x.parentElement!.style, { paddingBottom: '0', marginBottom: '0', minHeight: '0' });
+      }
+      scrollTo({ top: 1e6, behavior: 'instant' });
+      getSelection()!.selectAllChildren(e);
+    });
+    await expect(page.locator(bara)).toBeVisible();
+    const m = await page.evaluate(() => ({ sel: getSelection()!.getRangeAt(0).getBoundingClientRect().top, bara: document.getElementById('sel-bara')!.getBoundingClientRect().toJSON() }));
+    expect(m.bara.bottom).toBeLessThanOrEqual(m.sel);
+    expect(m.bara.top).toBeGreaterThanOrEqual(0);
+  });
+
   test('selecția stinsă de telefon chiar la apăsare nu strică salvarea', async ({ page }) => {
     await page.goto(IOAN3);
     await selecteaza(page, [16, 0], [16, 20]);
