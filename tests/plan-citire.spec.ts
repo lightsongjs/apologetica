@@ -66,6 +66,15 @@ test('ritmul: 14 zile cu tot cu cele goale, dar nu mai multe decât au trecut', 
   expect(ritm(zi(15), [citit(6, zi(15))])).toBeCloseTo(10 / 14);
 });
 
+test('câte zile intră în medie', () => {
+  const zile = (azi: string, j: Intrare[]) => calculeaza(j, cuvinte, azi).zileRitm;
+  expect(zile(zi(1), [])).toBe(0);
+  expect(zile(zi(1), [citit(1, zi(1))])).toBe(1);
+  expect(zile(zi(14), zilnic(13))).toBe(13); // azi n-a citit încă
+  expect(zile(zi(14), zilnic(14))).toBe(14);
+  expect(zile(zi(40), [])).toBe(14);
+});
+
 test('ritm zero: fără dată de final, ținta de un an și minutele în plus', () => {
   const r = calculeaza([1, 2, 3, 4, 5].map((c) => citit(c, zi(1))), cuvinte, zi(16));
   // 3600 de minute în 350 de zile = 10,29
@@ -247,10 +256,46 @@ test.describe('jurnalul', () => {
     expect(s.jurnal).toContainEqual({ id: 'm:ioan/1:2026-12-24', capitol: 'ioan/1', data: '2026-12-24', sters: true });
     expect('ioan/1' in s.citite).toBe(false);
     expect(await page.evaluate(() => (window as any).__citite.are('ioan/1'))).toBe(false);
-    // Nici dacă `citite` a rămas în urmă (scriere întreruptă)
-    await page.evaluate((v) => localStorage.setItem('citite', v), JSON.stringify(VECHI));
-    await page.reload();
-    expect('ioan/1' in (await stare(page)).toate).toBe(false);
+  });
+
+  test('ștergere întreruptă la jumătatea scrierii: ori s-a șters, ori nu, și nimic altceva nu se pierde', async ({ page }) => {
+    for (const scrieri of [0, 1]) {
+      await deschide(page, { citite: JSON.stringify(VECHI) });
+      await page.evaluate((n) => {
+        const adevarat = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (n-- <= 0) throw new DOMException('plin', 'QuotaExceededError');
+          adevarat.call(this, k, v);
+        };
+        (window as any).__citite.sterge('m:ioan/1:2026-12-24');
+      }, scrieri);
+      await page.reload();
+      expect((await stare(page)).citite).toEqual(VECHI);
+      await page.evaluate(() => (window as any).__citite.sterge('m:ioan/1:2026-12-24'));
+      await page.reload();
+      expect('ioan/1' in (await stare(page)).citite).toBe(false);
+      await page.evaluate(() => localStorage.clear());
+    }
+  });
+
+  test('citit și anulat pe pagina nouă, apoi marcat în aceeași zi pe una veche din cache: nu se pierde', async ({ page }) => {
+    await deschide(page);
+    for (let i = 0; i < 2; i++) { // și a doua oară, după ce o anulează iar
+      await pune(page, 'ioan/1', '2026-12-27');
+      await pune(page, 'ioan/1', undefined);
+      expect((await stare(page)).toate).toEqual({});
+      // Pagina veche scrie doar `citite`
+      await page.evaluate(() => localStorage.setItem('citite', '{"ioan/1":"2026-12-27"}'));
+      await page.reload();
+      const s = await stare(page);
+      expect(s.toate).toEqual({ 'ioan/1': '2026-12-27' });
+      expect(s.jurnal.filter((e) => !e.sters)).toHaveLength(1);
+      expect(new Set(s.jurnal.map((e) => e.id)).size).toBe(s.jurnal.length);
+      await page.reload();
+      expect(await stare(page)).toEqual(s);
+      await pune(page, 'ioan/1', undefined);
+      expect((await stare(page)).toate).toEqual({});
+    }
   });
 
   test('o stea pusă de o pagină veche din cache, după migrare, nu se pierde', async ({ page }) => {

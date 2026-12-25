@@ -84,15 +84,26 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
         const citeste = (cheie) => {
           try { return JSON.parse(localStorage.getItem(cheie)); } catch { return null; }
         };
+        // Nu crypto.randomUUID: lipsește pe http
+        const idNou = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        const idReluat = {}; // același id la fiecare citire, până ajunge scris în jurnal
         // Tot jurnalul, cu tot cu șterse. Ce e doar în `citite` (stelele de dinainte de jurnal, sau puse de o
-        // pagină veche din cache) intră cu id determinist, ca două dispozitive să nu-l dubleze.
+        // pagină veche din cache) intră cu id determinist, ca două dispozitive să nu-l dubleze. Dacă ziua aceea
+        // e în jurnal doar ca ștearsă, a fost marcată din nou pe o pagină veche: intrare nouă, cu id nou.
         const jurnalIntreg = () => {
           const brut = citeste('jurnal');
           const j = (Array.isArray(brut) ? brut : [])
             .filter((e) => e && typeof e.id === 'string' && eCapitol(e.capitol) && eData(e.data));
-          const stiute = new Set(j.map((e) => `${e.capitol}:${e.data}`));
+          const vii = new Set();
+          const sterse = {};
+          for (const e of j) {
+            const k = `${e.capitol}:${e.data}`;
+            if (e.sters) sterse[k] = (sterse[k] || 0) + 1; else vii.add(k);
+          }
           for (const [capitol, data] of Object.entries(citeste('citite') || {})) {
-            if (eCapitol(capitol) && eData(data) && !stiute.has(`${capitol}:${data}`)) j.push({ id: `m:${capitol}:${data}`, capitol, data });
+            const k = `${capitol}:${data}`;
+            if (!eCapitol(capitol) || !eData(data) || vii.has(k)) continue;
+            j.push({ id: sterse[k] ? (idReluat[k + sterse[k]] ??= idNou()) : `m:${k}`, capitol, data });
           }
           return j;
         };
@@ -101,14 +112,19 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
           for (const e of j) if (!e.sters && !(c[e.capitol] >= e.data)) c[e.capitol] = e.data;
           return c;
         };
-        // Întâi jurnalul: dacă nu încape, `citite` rămâne neatins
+        // Întâi `citite`: întreruptă la mijloc, o citire nouă se reia din el, iar o ștergere nu s-a făcut.
+        // Invers, ziua abia ștearsă ar arăta ca una marcată din nou pe o pagină veche.
         const scrie = (j) => {
+          let inainte;
           try {
-            for (const [cheie, v] of [['jurnal', j], ['citite', ultimele(j)]]) {
+            inainte = localStorage.getItem('citite');
+            for (const [cheie, v] of [['citite', ultimele(j)], ['jurnal', j]]) {
               const text = JSON.stringify(v);
               if (localStorage.getItem(cheie) !== text) localStorage.setItem(cheie, text);
             }
-          } catch { /* memorie plină sau blocată */ }
+          } catch { // memorie plină sau blocată: ori amândouă, ori niciuna
+            try { if (inainte != null) localStorage.setItem('citite', inainte); else localStorage.removeItem('citite'); } catch {}
+          }
         };
         window.__citite = {
           toate() { return ultimele(jurnalIntreg()); },
@@ -121,8 +137,7 @@ const ton = TONURI.includes(activeTab ?? '') ? activeTab : 'biblia';
             const j = jurnalIntreg();
             let e = j.find((x) => !x.sters && x.capitol === capitol && x.data === data);
             if (!e) {
-              // Nu crypto.randomUUID: lipsește pe http
-              e = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), capitol, data };
+              e = { id: idNou(), capitol, data };
               j.push(e);
             }
             scrie(j);
