@@ -14,7 +14,7 @@ import Base from '../../../layouts/Base.astro';
         document.getElementById('nt-blocat').hidden = true;
       } catch {}
     </script>
-    <p id="nt-stricat" hidden>Notițele salvate pe acest dispozitiv nu se mai pot citi. Nu s-a șters nimic: textul lor a rămas în memoria browserului, iar o notiță nouă nu scrie peste el.</p>
+    <p id="nt-stricat" hidden>O parte din ce era salvat aici nu se mai poate citi. Nu s-a șters nimic: a fost pusă deoparte, iar „Exportă tot” o adaugă la sfârșitul fișierului.</p>
 
     <div id="nt-gol" hidden>
       <h2 class="titlu nt-titlu">Nicio notiță încă</h2>
@@ -24,13 +24,18 @@ import Base from '../../../layouts/Base.astro';
 
     <div id="nt" class="nt-coloane" hidden>
       <section class="min-w-0" aria-label="Notițele tale">
+        <div id="nt-ciorne" hidden>
+          <h2 class="titlu nt-titlu">Ciorne nesalvate</h2>
+          <p class="nt-nota mt-1.5">Nu ajung în Obsidian până nu le salvezi. „Exportă tot” le pune la sfârșitul fișierului.</p>
+          <ul id="nt-ciorne-lista"></ul>
+        </div>
         <div id="nt-trimite"></div>
         <div id="nt-loturi"></div>
         <button id="nt-export" type="button" class="nt-legatura">Exportă tot</button>
-        <p id="nt-eroare" role="alert"></p>
+        <div id="nt-eroare-loc"><p id="nt-eroare" role="alert"></p></div>
         <div id="nt-filtre"></div>
         <ul id="nt-lista"></ul>
-        <p class="nt-nota mt-5">Notițele stau doar în acest browser. „Exportă tot” le salvează într-un fișier.</p>
+        <p class="nt-nota mt-5"><span id="nt-doar-aici">Notițele stau doar în acest browser. </span>„Exportă tot” le salvează într-un fișier.</p>
       </section>
       <section id="nt-obsidian">
         <h2 class="titlu nt-titlu">Ce ajunge în Obsidian</h2>
@@ -66,13 +71,14 @@ import Base from '../../../layouts/Base.astro';
   .nt-lot .nt-nota { display: block; }
   .nt-lot .nt-legatura { flex: none; }
   #nt-loturi > p { margin: 0.6rem 0 0.25rem; }
-  #nt-export[hidden] { display: none; }
+  #nt-export[hidden], #nt-filtre[hidden] { display: none; }
 
   #nt-filtre { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.25rem; }
   #nt-filtre button { min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; background: var(--linie); cursor: pointer; }
   #nt-filtre button[aria-pressed="true"] { background: var(--color-primary); color: var(--color-surface); }
 
-  #nt-lista > li { padding: 1rem 0 0.25rem; border-bottom: 1px solid var(--linie); }
+  #nt-ciorne { margin-bottom: 2rem; }
+  .nt-lat li[data-id], #nt-lista > li { padding: 1rem 0 0.25rem; border-bottom: 1px solid var(--linie); }
   .nt-verset { display: block; }
   .nt-cap { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.15rem; font-size: 0.95rem; }
   .nt-cap b { font-weight: 600; color: var(--rubrica); }
@@ -84,14 +90,17 @@ import Base from '../../../layouts/Base.astro';
   .nt-scris > span:last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .nt-fapte { display: flex; gap: 1.5rem; }
   .nt-fapte .nt-legatura { font-size: 0.95rem; }
-  .nt-stearsa { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: -0.75rem; }
+  .nt-stearsa { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .nt-stearsa:first-child { margin-top: -0.75rem; }
   .nt-editor { width: 100%; min-height: 6rem; max-height: 60vh; margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--color-on-surface-variant); border-radius: 0.5rem; background: var(--color-surface); font-size: 1rem; line-height: 1.5; field-sizing: content; }
 </style>
 
 <script>
-  import { eTrimisa, marcheazaTrimise, modifica, refa, stareaMemoriei, sterge, toate, type Notita } from '../../../lib/notite';
+  import { adauga, eTrimisa, marcheazaTrimise, modifica, necitite, refa, stareaMemoriei, sterge, toate, type Notita } from '../../../lib/notite';
+  import { ciornele, ciornePentru, ePeZi, incepe, type Baza, type CiornaCuCheie, type Scriere } from '../../../lib/ciorne';
   import { intrareMarkdown, limitaLegaturii, loturi, totMarkdown, trimiterea, type Lot } from '../../../lib/notite-export';
   import { cate, ziua } from '../../../lib/citirea-ui';
+  import { codul } from '../../../lib/sincronizare-auto';
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const LIMITA = limitaLegaturii(navigator.userAgent);
@@ -102,8 +111,10 @@ import Base from '../../../layouts/Base.astro';
   let lista: 'inchisa' | 'noi' | 'toate' = 'inchisa';
   const plecate: string[][] = []; // ce s-a trimis cât e pagina deschisă
   const sterse = new Map<string, Notita>(); // șterse acum, ca să se poată anula
-  /** Rândul în lucru. Caseta trăiește aici, ca o redesenare să nu piardă ce ai scris. */
-  let editata: { nota: Notita; caseta: HTMLTextAreaElement } | null = null;
+  /** Ciorne lăsate acum, ca să se poată anula; `rand` = unde se arată */
+  const lasate = new Map<string, { ciorna: CiornaCuCheie; rand: string }>();
+  /** Rândul în lucru: al notiței sau al ciornei. Caseta trăiește aici, ca o redesenare să nu piardă ce ai scris. */
+  let editata: { rand: string; baza: Baza; initiala: string; caseta: HTMLTextAreaElement; scriere: Scriere; pastrata: boolean } | null = null;
 
   /** Element cu text pus ca text, niciodată ca HTML. `cheie` ține focusul peste redesenări. */
   function h(tag: string, atribute: Record<string, string>, ...copii: (Node | string)[]): HTMLElement {
@@ -119,7 +130,19 @@ import Base from '../../../layouts/Base.astro';
     return b;
   }
   const focus = (cheie: string) => document.querySelector<HTMLElement>(`[data-cheie="${CSS.escape(cheie)}"]`)?.focus();
-  const eroare = (text = '') => { el('nt-eroare').textContent = text; };
+  const cutiaErorii = el('nt-eroare');
+  let randulErorii = '';
+  /** Mesajul stă lângă rândul la care se referă; fără rând, sub butoane */
+  function eroare(text = '', rand = '') {
+    cutiaErorii.textContent = text;
+    randulErorii = rand;
+    asazaEroarea();
+  }
+  function asazaEroarea() {
+    const fapte = randulErorii && document.querySelector(`li[data-id="${CSS.escape(randulErorii)}"] .nt-fapte`);
+    if (fapte) fapte.before(cutiaErorii);
+    else el('nt-eroare-loc').append(cutiaErorii);
+  }
 
   // ── Trimiterea în Obsidian ──
   // Browserul deschide o singură legătură obsidian:// la o apăsare, deci câte una de carte.
@@ -146,7 +169,7 @@ import Base from '../../../layouts/Base.astro';
     return h('div', { class: 'nt-lot' },
       h('span', {}, lot.carte,
         h('span', { class: 'nt-nota' },
-          [cate(lot.ids.length, 'o notiță', 'notițe'), trimis && 'trimis spre Obsidian', lot.preaLung && 'text foarte lung, vezi dacă ajunge întreg']
+          [cate(lot.ids.length, 'o notiță', 'notițe'), trimis && 'trimis spre Obsidian', lot.preaLung && 'text foarte lung, poate ajunge tăiat']
             .filter(Boolean).join(', '))),
       a);
   }
@@ -167,6 +190,9 @@ import Base from '../../../layouts/Base.astro';
     }
 
     const copii: Node[] = [];
+    if (loturiNoi.some((l) => l.preaLung)) {
+      copii.push(h('p', { class: 'nt-nota' }, `${noi.length === 1 ? 'Textul e foarte lung' : 'Unele texte sunt foarte lungi'} și în Obsidian ${noi.length === 1 ? 'poate' : 'pot'} ajunge tăiat${noi.length === 1 ? '' : 'e'}. „Exportă tot” salvează totul întreg, într-un fișier.`));
+    }
     if (noi.some((n) => n.trimis)) copii.push(h('p', { class: 'nt-nota nt-schimbate' }, 'Ce ai schimbat după trimitere se adaugă încă o dată în Obsidian.'));
     if (lista === 'toate') {
       copii.push(...loturi(note, LIMITA).map((l) => randLot(l, l.ids.every((id) => !noi.some((n) => n.id === id)))));
@@ -202,69 +228,147 @@ import Base from '../../../layouts/Base.astro';
 
   // ── Lista ──
 
+  const versetul = (p: Baza, cand: string, azi: string, ...rest: Node[]) => {
+    const { nume, href } = trimiterea(p);
+    return h('a', { class: 'nt-verset', href },
+      h('span', { class: 'nt-cap' }, h('b', {}, nume), h('time', { datetime: cand }, ziua(new Date(cand).toLocaleDateString('sv'), azi))),
+      h('span', { class: 'nt-citat' }, h('span', { class: 'evidentiat' }, p.text)), ...rest);
+  };
+  const scris = (text: string) => h('span', { class: 'nt-scris' }, iconita('edit_note'), h('span', {}, text));
+
+  /** Rândurile „ciornă ștearsă”, cu anulare */
+  const randuriLasate = (rand: string) => [...lasate].filter(([, l]) => l.rand === rand).map(([cheie, { ciorna }]) =>
+    h('div', { class: 'nt-stearsa' },
+      h('span', { class: 'nt-nota', role: 'status' }, `${trimiterea(ciorna).nume}, text nesalvat, șters`),
+      buton('nt-legatura', `inapoi-${cheie}`, () => {
+        if (!incepe(ciorna, ciorna.ref, ciorna.dinainte ?? '', ciorna).scrie(ciorna.nota)) return eroare(NESALVAT, rand);
+        lasate.delete(cheie);
+        eroare();
+        arata();
+        focus(`continua-${cheie}`);
+      }, 'Anulează')));
+
+  /** Caseta de scris și butoanele ei, în rândul notiței sau al ciornei */
+  function editorul(nota = ''): Node[] {
+    const { caseta, scriere, rand } = editata!;
+    return [
+      caseta,
+      ...(nota && !ePeZi(scriere, nota) ? [h('p', { class: 'nt-nota', role: 'status' }, 'Notița s-a schimbat între timp în altă parte. Dacă salvezi, rămân amândouă textele.')] : []),
+      h('div', { class: 'nt-fapte' },
+        buton('nt-legatura font-semibold', `salveaza-${rand}`, salveaza, 'Salvează'),
+        buton('nt-legatura', `renunta-${rand}`, renunta, 'Renunță')),
+    ];
+  }
+
+  function randCiorna(c: CiornaCuCheie, note: Notita[], azi: string): HTMLElement {
+    const n = note.find((x) => x.id === c.id);
+    const id = `ciorna-${c.cheie}`;
+    if (editata?.rand === id) return h('li', { 'data-id': id }, versetul(c, new Date(c.la).toISOString(), azi, ...(n?.nota ? [scris(n.nota)] : [])), ...editorul(n?.nota));
+    const { nume } = trimiterea(c);
+    const continua = buton('nt-legatura', `continua-${c.cheie}`, () => editeaza(id, n ?? c, n?.nota ?? '', c), 'Continuă');
+    continua.setAttribute('aria-label', `Continuă ciorna: ${nume}`);
+    const lasa = buton('nt-legatura', `lasa-${c.cheie}`, () => {
+      incepe(c, c.ref, c.dinainte ?? '', c).gata();
+      if (ciornele().some((x) => x.cheie === c.cheie && x.nota === c.nota)) return eroare(NESALVAT, id);
+      lasate.set(c.cheie, { ciorna: c, rand: '' });
+      eroare();
+      arata();
+      focus(`inapoi-${c.cheie}`);
+    }, 'Șterge ciorna');
+    lasa.setAttribute('aria-label', `Șterge ciorna: ${nume}`);
+    return h('li', { 'data-id': id }, versetul(c, new Date(c.la).toISOString(), azi, scris(c.nota)),
+      ...(n?.nota && !ePeZi(c, n.nota) ? [h('p', { class: 'nt-nota' }, 'Notița salvată s-a schimbat de atunci. Dacă salvezi ciorna, rămân amândouă textele.')] : []),
+      h('div', { class: 'nt-fapte' }, continua, lasa));
+  }
+
   function rand(n: Notita, azi: string): HTMLElement {
-    const { nume, href } = trimiterea(n);
+    const { nume } = trimiterea(n);
     if (sterse.has(n.id)) {
       return h('li', { 'data-id': n.id }, h('div', { class: 'nt-stearsa' },
         h('span', { class: 'nt-nota', role: 'status' }, `${nume}, ștearsă`),
         buton('nt-legatura', `refa-${n.id}`, () => {
-          if (!refa(n.id)) return eroare(NESALVAT);
+          if (!refa(n.id)) return eroare(NESALVAT, n.id);
           sterse.delete(n.id);
           eroare();
           arata();
           focus(`sterge-${n.id}`);
         }, 'Anulează')));
     }
-    const verset = h('a', { class: 'nt-verset', href },
-      h('span', { class: 'nt-cap' }, h('b', {}, nume), h('time', { datetime: n.creat }, ziua(new Date(n.creat).toLocaleDateString('sv'), azi))),
-      h('span', { class: 'nt-citat' }, h('span', { class: 'evidentiat' }, n.text)));
-
-    if (editata?.nota.id === n.id) {
-      return h('li', { 'data-id': n.id }, verset, editata.caseta, h('div', { class: 'nt-fapte' },
-        buton('nt-legatura font-semibold', `salveaza-${n.id}`, salveaza, 'Salvează'),
-        buton('nt-legatura', `renunta-${n.id}`, inchideEditarea, 'Renunță')));
-    }
-    if (n.nota) verset.append(h('span', { class: 'nt-scris' }, iconita('edit_note'), h('span', {}, n.nota)));
-    const modificaB = buton('nt-legatura', `modifica-${n.id}`, () => editeaza(n), n.nota ? 'Modifică' : 'Scrie o notiță');
+    if (editata?.rand === n.id) return h('li', { 'data-id': n.id }, versetul(n, n.creat, azi), ...editorul(n.nota));
+    const verset = versetul(n, n.creat, azi, ...(n.nota ? [scris(n.nota)] : []));
+    const modificaB = buton('nt-legatura', `modifica-${n.id}`, () => editeaza(n.id, n, n.nota ?? '', ciornePentru(n, toate()).find((c) => ePeZi(c, n.nota))), n.nota ? 'Modifică' : 'Scrie o notiță');
     modificaB.setAttribute('aria-label', `${n.nota ? 'Modifică notița' : 'Scrie o notiță'}: ${nume}`);
     const stergeB = buton('nt-legatura', `sterge-${n.id}`, () => {
-      if (!sterge(n.id)) return eroare(NESALVAT);
+      if (!sterge(n.id)) return eroare(NESALVAT, n.id);
       sterse.set(n.id, n);
       eroare();
       arata();
       focus(`refa-${n.id}`);
     }, 'Șterge');
     stergeB.setAttribute('aria-label', `Șterge: ${nume}`);
-    return h('li', { 'data-id': n.id }, verset, h('div', { class: 'nt-fapte' }, modificaB, stergeB));
+    return h('li', { 'data-id': n.id }, verset, h('div', { class: 'nt-fapte' }, modificaB, stergeB), ...randuriLasate(n.id));
   }
 
-  const nesalvat = () => !!editata && editata.caseta.value.trim() !== (editata.nota.nota ?? '');
+  const nesalvat = () => !!editata && editata.caseta.value.trim() !== editata.initiala;
 
-  function editeaza(n: Notita) {
+  function pastreaza() {
+    const e = editata!;
+    if (nesalvat()) e.pastrata = e.scriere.scrie(e.caseta.value);
+    else { e.scriere.gata(); e.pastrata = true; }
+    if (!e.pastrata) eroare('Memoria browserului e plină sau blocată. Dacă închizi pagina, textul se pierde: „Exportă tot” îl salvează într-un fișier.', e.rand);
+    else if (cutiaErorii.textContent) eroare();
+  }
+
+  /** `rand` = unde se deschide caseta; `initiala` = ce e salvat acum; `ciorna` = de unde continui */
+  function editeaza(rand: string, p: Baza, initiala: string, ciorna?: CiornaCuCheie) {
     if (nesalvat()) {
-      eroare('Salvează întâi notița începută, sau renunță la ea.');
+      eroare('Salvează întâi notița începută, sau renunță la ea.', editata!.rand);
       editata!.caseta.focus();
       return;
     }
-    const caseta = h('textarea', { class: 'nt-editor', rows: '4', 'aria-label': `Notița ta la ${trimiterea(n).nume}` }) as HTMLTextAreaElement;
-    caseta.value = n.nota ?? '';
+    const caseta = h('textarea', { class: 'nt-editor', rows: '4', 'aria-label': `Notița ta la ${trimiterea(p).nume}` }) as HTMLTextAreaElement;
+    caseta.value = ciorna?.nota ?? initiala;
+    caseta.addEventListener('input', pastreaza);
     caseta.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !nesalvat()) inchideEditarea();
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) salveaza();
     });
-    editata = { nota: n, caseta };
+    const baza: Baza = { id: p.id, capitol: p.capitol, deLa: p.deLa, panaLa: p.panaLa, text: p.text };
+    const scriere = incepe(baza, trimiterea(p).nume, ciorna ? ciorna.dinainte ?? '' : initiala, ciorna);
+    editata = { rand, baza, initiala, caseta, scriere, pastrata: true };
     eroare();
     arata();
     caseta.focus();
   }
   function salveaza() {
-    const { nota: { id }, caseta } = editata!;
+    const { rand, baza, caseta, scriere } = editata!;
+    if (baza.id && !nesalvat()) { scriere.gata(); inchideEditarea(); return; } // nimic de scris: poate altă filă a salvat ceva nou
+    const nota = { nota: caseta.value };
     // Ștearsă între timp în altă filă: ce ai scris acum are întâietate
-    if (!modifica(id, { nota: caseta.value }) && !(refa(id) && modifica(id, { nota: caseta.value }))) return eroare(NESALVAT);
-    inchideEditarea();
+    let salvata = !!baza.id && (modifica(baza.id, nota, scriere.dinainte) || (refa(baza.id) && modifica(baza.id, nota, scriere.dinainte)));
+    let id = baza.id;
+    if (!salvata) {
+      const noua = adauga({ ...baza, ...nota });
+      if (!noua) return eroare(NESALVAT, rand);
+      salvata = true;
+      id = noua.id;
+    }
+    scriere.gata();
+    inchideEditarea(id);
+    if (salvata === 'amandoua') eroare('Notița fusese schimbată între timp în altă parte. Am păstrat amândouă textele, unul lângă altul.', id);
+    if (salvata === 'ramasa') eroare('Notița fusese schimbată între timp în altă parte și a rămas cum e acum.', id);
   }
-  function inchideEditarea() {
-    const id = editata!.nota.id;
+  function renunta() {
+    const { rand, caseta, scriere } = editata!;
+    const cheie = scriere.cheie;
+    const lasata = nesalvat();
+    // Caseta rămâne la îndemână: „Anulează” aduce textul înapoi ca ciornă
+    if (lasata) lasate.set(cheie, { ciorna: scriere.ciorna(caseta.value), rand: rand.startsWith('ciorna-') ? '' : rand });
+    scriere.gata();
+    inchideEditarea();
+    if (lasata) focus(`inapoi-${cheie}`);
+  }
+  function inchideEditarea(id = editata!.baza.id) {
     editata = null;
     eroare();
     arata();
@@ -272,22 +376,46 @@ import Base from '../../../layouts/Base.astro';
   }
 
   function arata() {
+    document.getElementById('nt-doar-aici')!.hidden = !!codul()?.cod; // cu un cod, ajung și pe celelalte dispozitive
     const stare = stareaMemoriei();
     const note = toate();
     for (const n of note) sterse.delete(n.id); // refăcută din altă filă
     const deAratat = [...note, ...sterse.values()];
-    if (editata && !deAratat.some((n) => n.id === editata!.nota.id)) deAratat.push(editata.nota);
+    if (editata) {
+      const { baza, rand } = editata;
+      const n = note.find((x) => x.id === baza.id);
+      // Schimbată în altă parte cât caseta era deschisă, dar neatinsă: arată textul nou
+      if (n && (n.nota ?? '') !== editata.initiala && !nesalvat()) {
+        editata.initiala = editata.caseta.value = n.nota ?? '';
+        editata.scriere = incepe(baza, trimiterea(baza).nume, editata.initiala);
+      }
+      // Ștearsă în altă parte cât scrii aici: rândul rămâne
+      if (rand === baza.id && !deAratat.some((x) => x.id === rand)) {
+        const acum = new Date().toISOString();
+        deAratat.push({ ...baza, id: rand, creat: acum, modificat: acum });
+      }
+    }
+    // Ciorna la care scrii în rândul notiței nu se arată de două ori
+    const ciorne = ciornele().filter((c) => c.cheie !== editata?.scriere.cheie);
+    if (editata?.rand.startsWith('ciorna-')) {
+      ciorne.unshift({ ...editata.scriere.ciorna(editata.caseta.value), cheie: editata.rand.slice('ciorna-'.length) });
+    }
+    const deoparte = necitite().length > 0;
+    const lasateSus = randuriLasate('');
 
     el('nt-blocat').hidden = stare !== 'blocata';
-    el('nt-stricat').hidden = stare !== 'stricata';
-    el('nt-gol').hidden = stare !== 'buna' || deAratat.length > 0;
-    el('nt').hidden = !deAratat.length;
-    if (!deAratat.length) return;
+    el('nt-stricat').hidden = !deoparte;
+    const gol = !deAratat.length && !ciorne.length && !lasateSus.length;
+    el('nt-gol').hidden = stare !== 'buna' || deoparte || !gol;
+    el('nt').hidden = gol && !deoparte;
+    if (el('nt').hidden) return;
 
     const activ = document.activeElement as HTMLElement | null;
     const cheie = activ?.dataset.cheie;
 
-    el('nt-trimite').hidden = el('nt-loturi').hidden = el('nt-export').hidden = el('nt-obsidian').hidden = !note.length;
+    el('nt-trimite').hidden = el('nt-loturi').hidden = el('nt-obsidian').hidden = !note.length;
+    el('nt-export').hidden = !note.length && !ciorne.length && !deoparte;
+    el('nt-filtre').hidden = el('nt-lista').hidden = !deAratat.length;
     arataTrimiterea(note);
 
     const cuNota = note.filter((n) => n.nota);
@@ -298,12 +426,16 @@ import Base from '../../../layouts/Base.astro';
     }));
 
     const azi = new Date().toLocaleDateString('sv');
+    el('nt-ciorne').hidden = !ciorne.length && !lasateSus.length;
+    el('nt-ciorne-lista').replaceChildren(...ciorne.map((c) => randCiorna(c, note, azi)),
+      ...(lasateSus.length ? [h('li', { 'data-id': 'lasate' }, ...lasateSus)] : []));
     const randuri = deAratat
-      .filter((n) => !doarCuNota || n.nota || n.id === editata?.nota.id)
+      .filter((n) => !doarCuNota || n.nota || n.id === editata?.rand)
       .sort((a, b) => Date.parse(b.creat) - Date.parse(a.creat));
     el('nt-lista').replaceChildren(...(randuri.length
       ? randuri.map((n) => rand(n, azi))
       : [h('li', { class: 'nt-nota pb-4' }, 'Nicio evidențiere cu notiță.')]));
+    asazaEroarea();
 
     if (activ && document.activeElement !== activ) {
       if (activ.isConnected) activ.focus(); // caseta de scris, mutată în lista nouă
@@ -315,7 +447,9 @@ import Base from '../../../layouts/Base.astro';
 
   el('nt-export').addEventListener('click', async () => {
     const nume = `notite-biblia-${new Date().toLocaleDateString('sv')}.md`;
-    const fisier = new File([totMarkdown(toate())], nume, { type: 'text/markdown' });
+    const ciorne = ciornele();
+    if (editata && nesalvat() && !editata.pastrata) ciorne.unshift(editata.scriere.ciorna(editata.caseta.value)); // n-a încăput pe disc
+    const fisier = new File([totMarkdown(toate(), ciorne, necitite())], nume, { type: 'text/markdown' });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [fisier] })) {
       try {
         await navigator.share({ files: [fisier] });
@@ -332,8 +466,8 @@ import Base from '../../../layouts/Base.astro';
 
   // Schimbări din altă filă, sau înapoi din capitol
   window.addEventListener('notite-schimbate', () => setTimeout(arata));
-  window.addEventListener('storage', (e) => { if (e.key === 'notite' || e.key === null) arata(); });
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key.startsWith('notite')) arata(); });
   window.addEventListener('pageshow', (e) => { if (e.persisted) arata(); });
-  window.addEventListener('beforeunload', (e) => { if (nesalvat()) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (nesalvat() && !editata!.pastrata) e.preventDefault(); });
   arata();
 </script>

@@ -14,14 +14,17 @@
     <form id="nota-form" class="nota-panou" method="dialog">
       <h2 id="nota-titlu" class="titlu" tabindex="-1"></h2>
       <blockquote id="nota-citat"></blockquote>
+      <p id="nota-ciorna" hidden><span id="nota-ciorna-text"></span> <button id="nota-ciorna-da" type="button">Continuă ciorna</button></p>
       <label for="nota-text">Notița ta</label>
       <textarea id="nota-text" rows="4"></textarea>
+      <p id="nota-schimbata" role="status" hidden>Notița s-a schimbat între timp în altă parte. Dacă salvezi, rămân amândouă textele.</p>
       <p id="nota-eroare" role="alert"></p>
       <div class="nota-butoane">
         <button id="nota-renunta" type="button">Renunță</button>
         <button id="nota-salveaza" type="submit">Salvează</button>
       </div>
       <button id="nota-sterge" type="button" hidden>Șterge evidențierea</button>
+      <button id="nota-alta" type="button" hidden></button>
     </form>
   </div>
 </dialog>
