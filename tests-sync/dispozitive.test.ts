@@ -66,6 +66,42 @@ test('aceeași notiță scrisă pe două dispozitive: ambele texte, peste tot', 
   assert.deepEqual(texte(a), ['laptop', 'telefon']);
 });
 
+test('„trimisă în Obsidian” nu bate niciodată o schimbare adevărată făcută fără internet', async () => {
+  for (const [ce, schimba] of [
+    ['text nou', (n: any) => ({ ...n, nota: 'scris offline', modificat: ora(5) })],
+    ['text șters', ({ nota: _, ...n }: any) => ({ ...n, modificat: ora(5) })],
+    ['notiță ștearsă', (n: any) => ({ ...n, sters: true, modificat: ora(5) })],
+  ] as const) {
+    for (const marcajulIntai of [true, false]) {
+      const { d: [a, b] } = await pereche();
+      a.memorie.pune('notite', [notita('n', 'vechi', ora(1))]);
+      await bine(a); await bine(b);
+      // Marcajul e mai nou decât schimbarea, oricare ajunge întâi pe server
+      a.memorie.pune('notite', a.memorie.json('notite').map((n: any) => ({ ...n, trimis: ora(9), modificat: ora(9) })));
+      b.memorie.pune('notite', b.memorie.json('notite').map(schimba));
+      for (const x of marcajulIntai ? [a, b, a, b] : [b, a, b, a]) await bine(x);
+      const [n, ...altele] = a.memorie.json('notite');
+      const caz = `${ce}, ${marcajulIntai}`;
+      assert.equal(date(a), date(b), caz);
+      assert.deepEqual([altele.length, n.nota, !!n.sters], [0, ce === 'text nou' ? 'scris offline' : ce === 'text șters' ? undefined : 'vechi', ce === 'notiță ștearsă'], caz);
+      // Ce s-a schimbat rămâne de trimis
+      assert.ok(!n.trimis || Date.parse(n.trimis) < Date.parse(n.modificat), caz);
+    }
+  }
+});
+
+test('citire ștearsă pe alt dispozitiv: `citite` o urmează, deci nu învie', async () => {
+  const { d: [a, b] } = await pereche();
+  const ziua = { ...intrare('x', 1), data: '2027-01-05' };
+  a.memorie.pune('jurnal', [ziua, { ...ziua, id: 'v', data: '2027-01-02' }]);
+  await bine(a); await bine(b);
+  assert.deepEqual(b.memorie.json('citite'), { [ziua.capitol]: '2027-01-05' });
+  a.memorie.pune('jurnal', a.memorie.json('jurnal').map((e: any) => (e.id === 'x' ? { ...e, sters: true } : e)));
+  b.memorie.pune('citite', { ...b.memorie.json('citite'), 'marcu/1': '2026-12-01' }); // pus de o pagină veche
+  await bine(a); await bine(b);
+  assert.deepEqual(b.memorie.json('citite'), { [ziua.capitol]: '2027-01-02', 'marcu/1': '2026-12-01' });
+});
+
 test('răspuns pierdut după ce serverul a scris: fără dubluri și fără conflict închipuit', async () => {
   const { d: [a, b] } = await pereche();
   a.memorie.pune('notite', [notita('n', 'unu', ora(1))]);

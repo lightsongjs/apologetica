@@ -237,6 +237,16 @@ export function stare(m: Memorie): { cod?: string; oprit: boolean; inCreare: boo
   return s && { cod: s.cod, oprit: !!s.oprit, inCreare: !!s.inCreare };
 }
 
+/** Amprenta a ce s-a schimbat aici de la ultima sincronizare; '' dacă nimic (sau dacă nu e niciun cod) */
+export function deTrimis(m: Memorie): string {
+  const s = stareDin(citeste(m, CHEIE_STARE));
+  if (!s?.cod) return '';
+  const schimbate = [...citesteLocal(m).dupaCheie]
+    .map(([k, d]) => [k, amprenta(canonic(d))])
+    .filter(([k, a]) => s.harta[k]?.[1] !== a);
+  return schimbate.length ? amprenta(schimbate.join()) : '';
+}
+
 /** Dispozitivul uită codul; datele de aici și cele de pe server rămân */
 export const deconecteaza = (m: Memorie) => m.removeItem(CHEIE_STARE);
 
@@ -275,6 +285,27 @@ function citesteLocal(m: Memorie): Local {
   return { jurnal, notite, ultima, dupaCheie };
 }
 
+/**
+ * Jurnalul împreună cu `citite`, ultima dată a fiecărui capitol, derivată din el (Base.astro). Fără asta, o citire
+ * ștearsă pe alt dispozitiv, rămasă în `citite`, ar părea marcată din nou aici și ar învia. Întâi `citite`, ca acolo.
+ */
+function scrieJurnal(m: Memorie, text: string, vechi: any[], nou: any[]) {
+  const vii = (l: any[]): Intrare[] => l.filter((e) => eIntrare(e) && !e.sters);
+  const inainte = citeste(m, 'citite');
+  let citite: Record<string, string> = {};
+  try { citite = { ...JSON.parse(inainte ?? '{}') }; } catch { /* se reface din jurnal */ }
+  // Ce e doar în `citite`, pus de o pagină veche, rămâne: îl trece Base.astro în jurnal
+  for (const e of vii(vechi)) if (citite[e.capitol] === e.data) delete citite[e.capitol];
+  for (const e of vii(nou)) if (!(citite[e.capitol] >= e.data)) citite[e.capitol] = e.data;
+  scrie(m, 'citite', JSON.stringify(citite));
+  try {
+    scrie(m, 'jurnal', text);
+  } catch (e) {
+    try { if (inainte === null) m.removeItem('citite'); else m.setItem('citite', inainte); } catch { /* memorie plină */ }
+    throw e;
+  }
+}
+
 /** Scrie numai listele în care s-a schimbat ceva. Ordinea și înregistrările neînțelese rămân. */
 function scrieLocal(m: Memorie, vechi: Local, nou: Map<string, any>): boolean {
   let schimbat = false;
@@ -289,7 +320,8 @@ function scrieLocal(m: Memorie, vechi: Local, nou: Map<string, any>): boolean {
     for (const [k, x] of nou) if (k.startsWith(`${fel}:`) && !puse.has(x.id)) rezultat.push(x);
     const text = JSON.stringify(rezultat);
     if (text === JSON.stringify(lista)) continue;
-    scrie(m, cheie, text);
+    if (fel === 'j') scrieJurnal(m, text, lista, rezultat);
+    else scrie(m, cheie, text);
     schimbat = true;
   }
   const ultima = nou.get('u:ultima');
