@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { calculeaza } from '../src/lib/plan-citire';
 import { cuvinteCapitole } from '../src/lib/cuvinte-capitole';
+import { CITIRILE_ZILEI } from '../src/lib/citirile-zilei';
 import { cate, minuteTinta, socoteste, ziua } from '../src/lib/citirea-ui';
 
 const CUVINTE = cuvinteCapitole();
@@ -541,4 +542,27 @@ test('începutul schimbat în altă filă ajunge pe toate ecranele deschise', as
   await expect(capitol.locator('.am-citit')).toContainText('din Biblie');
   await expect(istoric.locator('.ist-grafic h2')).toHaveText('De pe 25 decembrie');
   await expect(citirea.locator('#ct-incepe')).toBeHidden();
+});
+
+test('citirile zilei: fiecare capitol există', () => {
+  for (const [zi, citiri] of Object.entries(CITIRILE_ZILEI))
+    for (const [capitol] of citiri.flatMap((c) => c.parti)) expect(CHEI, zi).toContain(capitol);
+});
+
+test('citirile zilei: steaua la cele citite, iar apăsarea deschide capitolul de la început', async ({ page }) => {
+  await deschide(page, '2026-12-27', pe('2026-12-25', 'matei/2'));
+  const randuri = page.locator('.zilei-rand');
+  await expect(randuri).toHaveCount(6);
+  await expect(page.locator('#ct-zilei h3')).toHaveText(['Evanghelia la Utrenie', 'Apostolul la Liturghie', 'Evanghelia la Liturghie']);
+  await expect(page.locator('.zilei-rand[data-citit]')).toHaveCount(1);
+  await expect(page.locator('.zilei-rand[data-citit]')).toContainText('citit pe 25 decembrie');
+  await expect(page.locator('#ct-zilei-data')).toContainText('Mai ai 5 capitole de citit');
+  await randuri.first().click();
+  await expect(page).toHaveURL(/\/noul-testament\/ioan\/20\/?$/);
+});
+
+test('citirile zilei: o zi fără date nu arată nimic', async ({ page }) => {
+  await deschide(page, '2027-01-03', []);
+  await expect(page.locator('#ct')).toBeVisible();
+  await expect(page.locator('#ct-zilei')).toBeHidden();
 });

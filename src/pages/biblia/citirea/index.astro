@@ -20,6 +20,12 @@ import { TINTE } from '../../../lib/plan-citire';
     <FaraMemorie />
     <div id="ct" class="ct-coloane" hidden>
       <div class="ct-coloana">
+        <section id="ct-zilei" aria-labelledby="ct-zilei-titlu" hidden>
+          <h2 id="ct-zilei-titlu" class="titlu ct-titlu">Citirile zilei</h2>
+          <p id="ct-zilei-data" class="ct-nota mt-1.5"></p>
+          <div id="ct-zilei-lista"></div>
+        </section>
+
         <div id="ct-azi" hidden>
           <button id="ct-incepe" class="ct-buton" type="button">Începe de azi</button>
           <p id="ct-incepe-eroare" class="ct-eroare" role="alert"></p>
@@ -108,6 +114,14 @@ import { TINTE } from '../../../lib/plan-citire';
     .ct-istoric { display: none !important; }
   }
 
+  #ct-zilei h3 { margin-top: 0.9rem; font-weight: 600; }
+  .zilei-rand { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding-block: 0.45rem; border-bottom: 1px solid var(--linie); }
+  .zilei-rand > span:last-child { min-width: 0; }
+  .zilei-rand .stea { flex: none; font-size: 1.3rem; color: var(--linie); }
+  .zilei-rand[data-citit] .stea { color: var(--color-aur); }
+  .zilei-nume { color: var(--color-primary); font-weight: 600; }
+  .zilei-rand .ct-nota { display: block; }
+
   #ct-ritm label { font-weight: 600; }
   #ct-cursor { display: block; width: 100%; height: 2.75rem; accent-color: var(--color-primary); cursor: pointer; }
   .ct-sub { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
@@ -151,6 +165,7 @@ import { TINTE } from '../../../lib/plan-citire';
 
 <script>
   import { cate, dateDinPagina, deUndeContinui, minute, minuteTinta, procente, socoteste, ziua, type Intrare } from '../../../lib/citirea-ui';
+  import { randurileZilei } from '../../../lib/citirile-zilei';
   import { eZi, inceput, puneInceput } from '../../../lib/inceput';
   import { peScurt } from '../../../lib/sincronizare-ecran';
 
@@ -208,6 +223,25 @@ import { TINTE } from '../../../lib/plan-citire';
         a.href = href;
         a.textContent = i ? `sau ${nume}` : `${deLaCapat ? 'Începe cu' : 'Continuă'} ${nume}`;
         return a;
+      }));
+
+      // Ce a rânduit Biserica azi; steaua e a capitolului întreg, ca pe boltă
+      const randuri = randurileZilei(azi, carti, c.toate());
+      el('ct-zilei').hidden = !randuri.length;
+      const necitite = new Set(randuri.filter((r) => !r.citit).map((r) => r.href)).size;
+      el('ct-zilei-data').textContent = `${ziua(azi, azi, true)}. ${necitite ? `Mai ai ${cate(necitite, 'un capitol', 'capitole')} de citit.` : 'Le-ai citit pe toate.'}`;
+      el('ct-zilei-lista').replaceChildren(...randuri.flatMap((r, i) => {
+        const nod = (fel: string, clasa: string, text = '') => Object.assign(document.createElement(fel), { className: clasa, textContent: text });
+        const a = nod('a', 'zilei-rand') as HTMLAnchorElement;
+        a.href = r.href;
+        a.toggleAttribute('data-citit', !!r.citit);
+        const stea = nod('span', 'stea');
+        stea.setAttribute('aria-hidden', 'true');
+        const text = nod('span', '');
+        const stare = !r.citit ? 'necitit' : `citit ${r.citit === azi ? 'azi' : `pe ${ziua(r.citit, azi)}`}`;
+        text.append(nod('span', 'zilei-nume', r.nume), ` ${r.versete}`, nod('span', 'ct-nota', [r.pentru, stare].filter(Boolean).join(' · ')));
+        a.append(stea, text);
+        return r.titlu === randuri[i - 1]?.titlu ? [a] : [nod('h3', '', r.titlu), a];
       }));
 
       // Începutul; ziua scrisă în formular nu se atinge
