@@ -12,6 +12,7 @@
     "test:ecrane": "node --import tsx --test --test-reporter=spec tests-sync/ecrane/*.test.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
+    "verifica:citiri": "tsx scripts/verifica-citiri.ts",
     "validate-content": "tsx scripts/validate-content.ts",
     "add-metadata": "tsx scripts/add-metadata.ts",
     "prepare": "husky"

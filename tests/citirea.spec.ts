@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { BOOKS_METADATA } from '../src/lib/bible-books';
 import { calculeaza } from '../src/lib/plan-citire';
 import { cuvinteCapitole } from '../src/lib/cuvinte-capitole';
-import { citirileZilei, rand } from '../src/lib/citirile-zilei';
+import { calculeazaCitirile, citirileZilei } from '../src/lib/citirile-zilei';
+import { duminica, rand } from '../src/lib/randuiala';
 import { cate, minuteTinta, socoteste, ziua } from '../src/lib/citirea-ui';
 
 const CUVINTE = cuvinteCapitole();
@@ -598,6 +599,25 @@ test('citirile zilei: regula de dinaintea Triodului și zilele verificate', () =
   // Duminica are o singură Evanghelie la Utrenie; pe 26 septembrie o are și Sfântul Ioan
   for (const zi of zileDin('2027-01-03', '2027-12-31').filter((z) => new Date(z).getUTCDay() === 0 && z !== '2027-05-02' && z !== '2027-09-26'))
     expect(pericope(zi, 'Evanghelia la Utrenie'), zi).toHaveLength(1);
+});
+
+test('rânduiala duminicilor, pe mai mulți ani', () => {
+  const ani: Record<string, [string, ReturnType<typeof duminica>][]> = {
+    toamna2023: [['2023-09-17', 'dupa-cruce'], ['2023-09-24', 18], ['2023-10-08', 20], ['2023-10-15', 21], ['2023-10-22', 23], ['2023-10-29', 24], ['2023-11-05', 22], ['2023-11-26', 30], ['2023-12-03', 31], ['2023-12-10', 27], ['2023-12-17', 28], ['2023-12-24', 'inainte-craciun']],
+    toamna2026: [['2026-09-13', 'inainte-cruce'], ['2026-10-11', 21], ['2026-10-18', 20], ['2026-10-25', 23], ['2026-11-01', 22], ['2026-11-29', 30], ['2026-12-27', 'dupa-craciun']],
+    iarna2024: [['2024-01-14', 29], ['2024-01-21', 32], ['2024-01-28', 14], ['2024-02-04', 15], ['2024-02-11', 16], ['2024-02-18', 17], ['2024-02-25', 33]],
+    iarna2025: [['2025-01-19', 29], ['2025-01-26', 32], ['2025-02-02', 17], ['2025-02-09', 33]],
+    iarna2027: [['2027-01-10', 'dupa-botez'], ['2027-01-17', 29], ['2027-01-24', 31], ['2027-01-31', 32], ['2027-02-07', 16], ['2027-02-14', 17], ['2027-02-21', 33]],
+  };
+  for (const [zi, care] of Object.values(ani).flat()) expect(duminica(zi), zi).toBe(care);
+  // Sfântul Gheorghe se mută doar din Săptămâna Patimilor
+  for (const [zi, tinut] of [['2021-04-23', true], ['2027-04-23', true], ['2022-04-23', false], ['2022-04-25', true], ['2019-04-29', true]] as const)
+    expect(calculeazaCitirile(zi).some((c) => c.pentru === 'Sfântul Gheorghe'), zi).toBe(tinut);
+  // Praznicele Domnului iau locul duminicii
+  expect(calculeazaCitirile('2028-08-06').filter((c) => c.titlu === 'Evanghelia la Liturghie').map((c) => c.pentru)).toEqual(['Schimbarea la Față a Domnului']);
+  // Orice duminică din timpul Octoihului are citiri, în orice an
+  for (const zi of zileDin('2016-01-01', '2060-12-31').filter((z) => new Date(z).getUTCDay() === 0))
+    expect(calculeazaCitirile(zi).some((c) => c.titlu === 'Evanghelia la Liturghie'), zi).toBe(true);
 });
 
 test('citirile zilei: steaua la cele citite, iar apăsarea deschide capitolul de la început', async ({ page }) => {

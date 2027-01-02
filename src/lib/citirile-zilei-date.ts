@@ -1,5 +1,5 @@
 /**
- * Tabelele citirilor rânduite de Biserică; regula care le așază pe zile e în citirile-zilei.ts.
+ * Tabelele citirilor rânduite de Biserică; regula care le așază pe zile e în randuiala.ts și citirile-zilei.ts.
  * Surse: calendar.patriarhia.ro (2026), tabelul Bibliei Sinodale (ortodox.it), calendarul Hristos în Africa (2027),
  * paremiile: Al. Mihăilă, Studii Teologice 3/2017, și azbyka.ru/paremijnik. Doar referințe, niciun text.
  *
@@ -395,7 +395,9 @@ export const POST: Record<number, [string, string]> = {
   [-10]: ['isaia 65:8-16', 'facerea 46:1-7; pilde 23:15-35 24:1-5'],
   [-9]: ['isaia 66:10-24', 'facerea 49:33 50:1-26; pilde 31:8-31'],
 };
-/** Ce se citește la o slujbă. Cheile: a = Vecernia din ajun, u = Utrenia, c = Ceasurile, l = Liturghia, v = Vecernia, d = Denia */
+import type { Duminica } from './randuiala';
+
+/** Ce se citește la o slujbă. Cheile: a = Vecernia din ajun, u = Utrenia, c = Ceasurile, l = Liturghia, v = Vecernia, p = Pavecernița Mare, d = Denia */
 export interface Randuiala {
   nume?: string;
   a?: string;
@@ -403,6 +405,7 @@ export interface Randuiala {
   c?: string;
   l?: string;
   v?: string;
+  p?: string;
   d?: string;
   /** Ține locul citirilor de rând (așa face Patriarhia). Duminica rămân amândouă. */
   singur?: boolean;
@@ -431,6 +434,11 @@ export const PASCALE: Record<number, Randuiala[]> = {
   [-51]: [{ c: 'zaharia 8:7-17', v: 'zaharia 8:19-23' }],
   [-50]: [{ l: 'romani 14:19-23 16:25-27 | matei 6:1-13' }, { nume: 'Sfinții Cuvioși', l: 'galateni 5:22-26 6:1-2 | matei 11:27-30' }],
   [-49]: [{ l: 'romani 13:11-14 14:1-4 | matei 6:14-21' }],
+  [-48]: [{ p: 'luca 21:8-36' }],
+  [-47]: [{ p: 'matei 6:1-13' }],
+  [-46]: [{ p: 'marcu 11:22-26; matei 7:7-8' }],
+  [-45]: [{ p: 'matei 7:7-11' }],
+  [-44]: [{ p: 'ioan 15:1-7' }],
   [-43]: [{ l: 'evrei 1:1-12 | marcu 2:23-28 3:1-5' }, { nume: 'Sfântul Teodor Tiron', l: '2-timotei 2:1-10 | ioan 15:17-27 16:1-2' }, { nume: 'pentru cei adormiți', l: MORTI }],
   [-42]: [{ l: 'evrei 11:24-26,32-40 | ioan 1:43-51' }],
   [-36]: [{ l: 'evrei 3:12-16 | marcu 1:35-44' }, { nume: 'pentru cei adormiți', l: MORTI }],
@@ -476,54 +484,48 @@ export const PASCALE: Record<number, Randuiala[]> = {
   56: [{ a: MUCENICI }],
 };
 
-/**
- * Duminicile care nu urmează numărul săptămânii (de la Înălțarea Crucii la Triod) și zilele din jurul praznicelor.
- * O duminică scrisă aici ține locul celei din RAND. Se scriu pentru fiecare an în parte; anul nou: vezi CLAUDE.md.
- */
-export const ZILE: Record<string, Randuiala[]> = {
-  '2026-12-27': [{ nume: 'Duminica după Nașterea Domnului', l: 'galateni 1:11-19 | matei 2:13-23' }],
-  '2027-01-02': [
-    { nume: 'Sâmbăta dinaintea Botezului Domnului', l: '1-timotei 3:13-16 4:1-5 | matei 3:1-11' },
-    { nume: 'Sfântul Serafim de Sarov', l: 'galateni 5:22-26 6:1-2 | ioan 3:1-15' },
-  ],
-  '2027-01-03': [{ nume: 'Duminica dinaintea Botezului Domnului', l: '2-timotei 4:5-8 | marcu 1:1-8' }],
-  '2027-01-09': [{ nume: 'Sâmbăta după Botezul Domnului', l: 'efeseni 6:10-17 | matei 4:1-11' }],
-  '2027-01-10': [{ nume: 'Duminica după Botezul Domnului', l: 'efeseni 4:7-13 | matei 4:12-17' }],
-  '2027-01-17': [{ nume: 'Cei 10 leproși', l: 'coloseni 1:12-18 | luca 17:12-19' }],
-  '2027-01-24': [{ nume: 'Orbul din Ierihon', l: '1-timotei 1:15-17 | luca 18:35-43' }],
-  '2027-01-31': [{ nume: 'Zaheu', l: '1-timotei 4:9-15 | luca 19:1-10' }],
-  '2027-02-07': [{ nume: 'Pilda talanților', l: '2-corinteni 6:1-10 | matei 25:14-30' }],
-  '2027-02-14': [{ nume: 'Cananeeanca', l: '2-corinteni 6:16-18 7:1 | matei 15:21-28' }],
-  '2027-07-18': [
-    { l: 'romani 6:18-23 | matei 8:5-13' },
-    { nume: 'Sfinții Părinți de la Sinodul al IV-lea', a: SF_PARINTI, l: 'tit 3:8-15 | ioan 17:1-13' },
-  ],
-  '2027-09-11': [{ nume: 'Sâmbăta dinaintea Înălțării Crucii', l: '1-corinteni 2:6-9 | matei 10:37-42 11:1' }],
-  '2027-09-12': [{ nume: 'Duminica dinaintea Înălțării Crucii', l: 'galateni 6:11-18 | ioan 3:13-17' }],
-  '2027-09-18': [{ nume: 'Sâmbăta după Înălțarea Crucii', l: '1-corinteni 1:26-31 2:1-5 | ioan 8:21-30' }],
-  '2027-09-19': [{ nume: 'Duminica după Înălțarea Crucii', l: 'galateni 2:16-20 | marcu 8:34-38 9:1' }],
-  '2027-09-26': [{ nume: 'Pescuirea minunată', l: '2-corinteni 9:6-11 | luca 5:1-11' }],
-  '2027-10-03': [{ nume: 'Iubirea vrăjmașilor', l: '2-corinteni 11:31-33 12:1-9 | luca 6:31-36' }],
-  '2027-10-10': [{ nume: 'Fiul văduvei din Nain', l: 'galateni 1:11-19 | luca 7:11-16' }],
-  '2027-10-17': [
-    { nume: 'Pilda semănătorului', l: 'galateni 2:16-20 | luca 8:5-15' },
-    { nume: 'Sfinții Părinți de la Sinodul al VII-lea', a: SF_PARINTI, l: 'tit 3:8-15 | ioan 17:1-13' },
-  ],
-  '2027-10-24': [{ nume: 'Demonizatul din ținutul Gherghesenilor', l: 'efeseni 2:4-10 | luca 8:26-39' }],
-  '2027-10-31': [{ nume: 'Bogatul și săracul Lazăr', l: 'galateni 6:11-18 | luca 16:19-31' }],
-  '2027-11-07': [{ nume: 'Fiica lui Iair', l: 'efeseni 2:14-22 | luca 8:41-56' }],
-  '2027-11-14': [{ nume: 'Samarineanul milostiv', l: 'efeseni 4:1-7 | luca 10:25-37' }],
-  '2027-11-21': [{ nume: 'Bogatul căruia i-a rodit țarina', l: 'efeseni 5:8-19 | luca 12:16-21' }],
-  '2027-11-28': [{ nume: 'Dregătorul bogat', l: 'coloseni 3:12-16 | luca 18:18-27' }],
-  '2027-12-05': [{ nume: 'Femeia gârbovă', l: 'efeseni 6:10-17 | luca 13:10-17' }],
-  '2027-12-12': [{ nume: 'Duminica Sfinților Strămoși', l: 'coloseni 3:4-11 | luca 14:16-24' }],
-  '2027-12-19': [{ nume: 'Duminica dinaintea Nașterii Domnului', l: 'evrei 11:9-10,32-40 | matei 1:1-25' }],
-  '2027-12-26': [{ nume: 'Duminica după Nașterea Domnului', l: 'galateni 1:11-19 | matei 2:13-23' }],
+/** Duminicile cu nume, după numărul lor din calendar; când cade fiecare, hotărăște randuiala.ts. Celelalte sunt în RAND. */
+export const DUMINICI: Partial<Record<Duminica, Randuiala>> = {
+  14: { nume: 'Pilda nunții fiului de împărat', l: '2-corinteni 1:21-24 2:1-4 | matei 22:2-14' },
+  15: { nume: 'Cea mai mare poruncă din Lege', l: '2-corinteni 4:6-15 | matei 22:35-46' },
+  16: { nume: 'Pilda talanților', l: '2-corinteni 6:1-10 | matei 25:14-30' },
+  17: { nume: 'Cananeeanca', l: '2-corinteni 6:16-18 7:1 | matei 15:21-28' },
+  18: { nume: 'Pescuirea minunată', l: '2-corinteni 9:6-11 | luca 5:1-11' },
+  19: { nume: 'Iubirea vrăjmașilor', l: '2-corinteni 11:31-33 12:1-9 | luca 6:31-36' },
+  20: { nume: 'Fiul văduvei din Nain', l: 'galateni 1:11-19 | luca 7:11-16' },
+  21: { nume: 'Pilda semănătorului', l: 'galateni 2:16-20 | luca 8:5-15' },
+  22: { nume: 'Bogatul și săracul Lazăr', l: 'galateni 6:11-18 | luca 16:19-31' },
+  23: { nume: 'Demonizatul din ținutul Gherghesenilor', l: 'efeseni 2:4-10 | luca 8:26-39' },
+  24: { nume: 'Fiica lui Iair', l: 'efeseni 2:14-22 | luca 8:41-56' },
+  25: { nume: 'Samarineanul milostiv', l: 'efeseni 4:1-7 | luca 10:25-37' },
+  26: { nume: 'Bogatul căruia i-a rodit țarina', l: 'efeseni 5:8-19 | luca 12:16-21' },
+  27: { nume: 'Femeia gârbovă', l: 'efeseni 6:10-17 | luca 13:10-17' },
+  28: { nume: 'Duminica Sfinților Strămoși', l: 'coloseni 3:4-11 | luca 14:16-24' },
+  29: { nume: 'Cei 10 leproși', l: 'coloseni 1:12-18 | luca 17:12-19' },
+  30: { nume: 'Dregătorul bogat', l: 'coloseni 3:12-16 | luca 18:18-27' },
+  31: { nume: 'Orbul din Ierihon', l: '1-timotei 1:15-17 | luca 18:35-43' },
+  32: { nume: 'Zaheu', l: '1-timotei 4:9-15 | luca 19:1-10' },
+  'inainte-cruce': { nume: 'Duminica dinaintea Înălțării Crucii', l: 'galateni 6:11-18 | ioan 3:13-17' },
+  'dupa-cruce': { nume: 'Duminica după Înălțarea Crucii', l: 'galateni 2:16-20 | marcu 8:34-38 9:1' },
+  'inainte-craciun': { nume: 'Duminica dinaintea Nașterii Domnului', l: 'evrei 11:9-10,32-40 | matei 1:1-25' },
+  'dupa-craciun': { nume: 'Duminica după Nașterea Domnului', l: 'galateni 1:11-19 | matei 2:13-23' },
+  'inainte-botez': { nume: 'Duminica dinaintea Botezului Domnului', l: '2-timotei 4:5-8 | marcu 1:1-8' },
+  'dupa-botez': { nume: 'Duminica după Botezul Domnului', l: 'efeseni 4:7-13 | matei 4:12-17' },
 };
+
+export const SAMBETE = {
+  'inainte-cruce': { nume: 'Sâmbăta dinaintea Înălțării Crucii', l: '1-corinteni 2:6-9 | matei 10:37-42 11:1' },
+  'dupa-cruce': { nume: 'Sâmbăta după Înălțarea Crucii', l: '1-corinteni 1:26-31 2:1-5 | ioan 8:21-30' },
+  'inainte-botez': { nume: 'Sâmbăta dinaintea Botezului Domnului', l: '1-timotei 3:13-16 4:1-5 | matei 3:1-11' },
+  'dupa-botez': { nume: 'Sâmbăta după Botezul Domnului', l: 'efeseni 6:10-17 | matei 4:1-11' },
+};
+
+export const parinti = (sinod: string): Randuiala => ({ nume: `Sfinții Părinți de la Sinodul ${sinod}`, a: SF_PARINTI, l: 'tit 3:8-15 | ioan 17:1-13' });
 
 /** Praznicele și sfinții cu dată fixă: 'lună-zi' */
 export const FIXE: Record<string, Randuiala> = {
   '01-01': { nume: 'Tăierea împrejur a Domnului și Sfântul Vasile cel Mare', singur: true, a: 'facerea 17:1-12,14; pilde 8:22-30; pilde 10:31-32 11:1-12', u: 'ioan 10:9-16', l: 'coloseni 2:8-12 | luca 2:20-21,40-52' },
+  '01-02': { nume: 'Sfântul Serafim de Sarov', l: 'galateni 5:22-26 6:1-2 | ioan 3:1-15' },
   '01-05': { nume: 'Ajunul Botezului Domnului', singur: true, c: 'isaia 35:1-10; faptele-apostolilor 13:25-33; matei 3:1-11; isaia 1:16-20; faptele-apostolilor 19:1-8; marcu 1:1-8; isaia 12:3-6; romani 6:3-11; marcu 1:9-11; isaia 49:8-15; tit 2:11-14 3:4-7; matei 3:13-17', l: '1-corinteni 9:19-27 | luca 3:1-18' },
   '01-06': {
     nume: 'Botezul Domnului',
