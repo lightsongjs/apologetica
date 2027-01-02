@@ -39,7 +39,9 @@ function desfa(text: string): Citire['parti'][] {
 /** Rândul din RAND pentru săptămâna `s` după Rusalii, când Duminica Vameșului încheie săptămâna `vames`. */
 export function rand(s: number, vames: number): number {
   // Spre Triod se numără înapoi de la Duminica Vameșului (33); săptămânile în plus repetă ultimele rânduri până la 31
-  return s <= 31 ? s : 33 - (vames - s);
+  // Când sunt multe în plus, a 32-a se citește întâi la locul ei (Ziarul Lumina, ianuarie 2021), apoi se face întoarcerea
+  if (s <= 31 || (s === 32 && vames >= 37)) return s;
+  return 33 - (vames - s);
 }
 
 function randuieli(azi: string): { zi: Randuiala[]; post: boolean } {

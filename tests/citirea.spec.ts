@@ -579,11 +579,12 @@ test('citirile zilei: fiecare zi din 2027 are citiri, iar versetele există în 
 });
 
 test('citirile zilei: regula de dinaintea Triodului și zilele verificate', () => {
-  // 2026 a avut o săptămână în plus (31 de două ori), 2027 are cinci (27–31)
+  // 2026 a avut o săptămână în plus (31 de două ori), 2027 are cinci (32, apoi 28–31)
   expect([31, 32, 33, 34, 35, 36].map((s) => rand(s, 34))).toEqual([31, 31, 32, 33, 34, 35]);
-  expect([31, 32, 33, 36, 37, 38, 39].map((s) => rand(s, 38))).toEqual([31, 27, 28, 31, 32, 33, 34]);
+  expect([31, 32, 33, 36, 37, 38, 39].map((s) => rand(s, 38))).toEqual([31, 32, 28, 31, 32, 33, 34]);
 
   expect(pericope('2027-01-02', 'Apostolul la Liturghie')).toEqual(['coloseni/1 1-6', '1-timotei/3 13-16; 1-timotei/4 1-5', 'galateni/5 22-26; galateni/6 1-2']);
+  expect(pericope('2027-01-04', 'Evanghelia la Liturghie')).toEqual(['marcu/10 46-52']);
   expect(pericope('2027-01-11', 'La Vecernia din ajun')).toEqual(['solomon/5 16-23; solomon/6 1-3', 'solomon/3 1-9', 'solomon/4 7-15']);
   expect(pericope('2027-01-11', 'Evanghelia la Liturghie')).toEqual(['luca/19 37-44', 'matei/11 27-30']);
   expect(pericope('2027-03-15', 'La Ceasul al șaselea')).toEqual(['isaia/1 1-20']);
