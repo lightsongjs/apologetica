@@ -571,6 +571,7 @@ export const FIXE: Record<string, Randuiala> = {
   '09-26': { nume: 'Mutarea Sfântului Ioan Evanghelistul', a: SF_IOAN },
   '09-30': { nume: 'Sfântul Grigorie Luminătorul', l: '1-corinteni 16:13-24 | matei 24:42-47' },
   '10-01': { nume: 'Acoperământul Maicii Domnului', singur: true, a: MAICA_DOMNULUI, l: 'galateni 3:23-29 4:1-5 | luca 10:38-42 11:27-28' },
+  '10-05': { nume: 'Sfinții Daniil și Misail de la Turnu', l: 'evrei 13:7-16 | matei 10:37-42 11:1' },
   '10-06': { nume: 'Sfântul Apostol Toma', a: APOSTOLI, u: 'ioan 10:1-9', l: '1-corinteni 4:9-16 | ioan 20:19-31' },
   '10-09': { nume: 'Sfântul Apostol Iacov al lui Alfeu', a: APOSTOLI, u: 'ioan 10:1-9', l: '1-corinteni 4:9-16 | matei 9:36-38 10:1-8' },
   '10-14': { nume: 'Sfânta Parascheva', singur: true, a: CUVIOSI, l: '2-corinteni 3:17-18 4:6-10 | marcu 8:34-38 9:1' },

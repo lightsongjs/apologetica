@@ -590,7 +590,7 @@ test('citirile zilei: regula de dinaintea Triodului și zilele verificate', () =
   expect(pericope('2027-03-15', 'La Vecernie')).toEqual(['facerea/1 1-13', 'pilde/1 1-20']);
   expect(pericope('2027-05-02', 'Evanghelia la Liturghie')).toEqual(['ioan/1 1-17']);
   // Toamna, Evanghelia de rând nu sare la Luca
-  expect(pericope('2027-10-05', 'Evanghelia la Liturghie')).toEqual(['marcu/7 5-16']);
+  expect(pericope('2027-10-05', 'Evanghelia la Liturghie')).toEqual(['marcu/7 5-16', 'matei/10 37-42; matei/11 1']);
   // Duminica are o singură Evanghelie la Utrenie
   for (const zi of zileDin('2027-01-03', '2027-12-31').filter((z) => new Date(z).getUTCDay() === 0 && z !== '2027-05-02'))
     expect(pericope(zi, 'Evanghelia la Utrenie'), zi).toHaveLength(1);
