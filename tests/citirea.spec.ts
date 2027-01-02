@@ -1,7 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BOOKS_METADATA } from '../src/lib/bible-books';
 import { calculeaza } from '../src/lib/plan-citire';
 import { cuvinteCapitole } from '../src/lib/cuvinte-capitole';
-import { CITIRILE_ZILEI } from '../src/lib/citirile-zilei';
+import { citirileZilei, rand } from '../src/lib/citirile-zilei';
 import { cate, minuteTinta, socoteste, ziua } from '../src/lib/citirea-ui';
 
 const CUVINTE = cuvinteCapitole();
@@ -544,9 +547,53 @@ test('începutul schimbat în altă filă ajunge pe toate ecranele deschise', as
   await expect(citirea.locator('#ct-incepe')).toBeHidden();
 });
 
-test('citirile zilei: fiecare capitol există', () => {
-  for (const [zi, citiri] of Object.entries(CITIRILE_ZILEI))
-    for (const [capitol] of citiri.flatMap((c) => c.parti)) expect(CHEI, zi).toContain(capitol);
+const zileDin = (de: string, pana: string) => {
+  const zile: string[] = [];
+  for (let d = Date.parse(de); d <= Date.parse(pana); d += 86_400_000) zile.push(new Date(d).toISOString().slice(0, 10));
+  return zile;
+};
+const pericope = (zi: string, titlu: string) => citirileZilei(zi).filter((c) => c.titlu === titlu).map((c) => c.parti.map((p) => p.join(' ')).join('; '));
+
+test('citirile zilei: fiecare zi din 2027 are citiri, iar versetele există în Biblia de pe site', () => {
+  // Ultimul verset al fiecărui capitol, din antetele pericopelor
+  const ultimul: Record<string, number> = {};
+  for (const testament of ['VT', 'NT'] as const) {
+    const radacina = join('src/content/biblia', testament);
+    const dosare = new Map(readdirSync(radacina).map((d) => [parseInt(d, 10), join(radacina, d)]));
+    for (const { code, slug } of BOOKS_METADATA[testament])
+      for (const fisier of readdirSync(dosare.get(code)!).filter((n) => n.endsWith('.md'))) {
+        const text = readFileSync(join(dosare.get(code)!, fisier), 'utf8');
+        const cheie = `${slug}/${text.match(/^chapter:\s*(\d+)/m)![1]}`;
+        ultimul[cheie] = Math.max(ultimul[cheie] ?? 0, Number(text.match(/^verses_end:\s*(\d+)/m)?.[1] ?? 0));
+      }
+  }
+  for (const zi of zileDin('2026-12-27', '2027-12-31')) {
+    const citiri = citirileZilei(zi);
+    expect(citiri.length, zi).toBeGreaterThan(0);
+    for (const [capitol, versete] of citiri.flatMap((c) => c.parti))
+      for (const bucata of versete.split(',')) {
+        const [de, pana = de] = bucata.split('-').map(Number);
+        expect(de <= pana && pana <= ultimul[capitol], `${zi}: ${capitol} ${versete}`).toBe(true);
+      }
+  }
+});
+
+test('citirile zilei: regula de dinaintea Triodului și zilele verificate', () => {
+  // 2026 a avut o săptămână în plus (31 de două ori), 2027 are cinci (27–31)
+  expect([31, 32, 33, 34, 35, 36].map((s) => rand(s, 34))).toEqual([31, 31, 32, 33, 34, 35]);
+  expect([31, 32, 33, 36, 37, 38, 39].map((s) => rand(s, 38))).toEqual([31, 27, 28, 31, 32, 33, 34]);
+
+  expect(pericope('2027-01-02', 'Apostolul la Liturghie')).toEqual(['coloseni/1 1-6', '1-timotei/3 13-16; 1-timotei/4 1-5', 'galateni/5 22-26; galateni/6 1-2']);
+  expect(pericope('2027-01-11', 'La Vecernia din ajun')).toEqual(['solomon/5 16-23; solomon/6 1-3', 'solomon/3 1-9', 'solomon/4 7-15']);
+  expect(pericope('2027-01-11', 'Evanghelia la Liturghie')).toEqual(['luca/19 37-44', 'matei/11 27-30']);
+  expect(pericope('2027-03-15', 'La Ceasul al șaselea')).toEqual(['isaia/1 1-20']);
+  expect(pericope('2027-03-15', 'La Vecernie')).toEqual(['facerea/1 1-13', 'pilde/1 1-20']);
+  expect(pericope('2027-05-02', 'Evanghelia la Liturghie')).toEqual(['ioan/1 1-17']);
+  // Toamna, Evanghelia de rând nu sare la Luca
+  expect(pericope('2027-10-05', 'Evanghelia la Liturghie')).toEqual(['marcu/7 5-16']);
+  // Duminica are o singură Evanghelie la Utrenie
+  for (const zi of zileDin('2027-01-03', '2027-12-31').filter((z) => new Date(z).getUTCDay() === 0 && z !== '2027-05-02'))
+    expect(pericope(zi, 'Evanghelia la Utrenie'), zi).toHaveLength(1);
 });
 
 test('citirile zilei: steaua la cele citite, iar apăsarea deschide capitolul de la început', async ({ page }) => {
@@ -562,7 +609,7 @@ test('citirile zilei: steaua la cele citite, iar apăsarea deschide capitolul de
 });
 
 test('citirile zilei: o zi fără date nu arată nimic', async ({ page }) => {
-  await deschide(page, '2027-01-03', []);
+  await deschide(page, '2028-01-03', []);
   await expect(page.locator('#ct')).toBeVisible();
   await expect(page.locator('#ct-zilei')).toBeHidden();
 });

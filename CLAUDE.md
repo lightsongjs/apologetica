@@ -239,18 +239,27 @@ Order: search (the reason people open it), one compact row for the reading chall
 - **Great feasts** show their Gospel (`lib/calendar.ts`, includes the Pascha computation). It is *not* the full lectionary, so never label it as such.
 - **Bottom menu** (`components/BottomNav.astro`): „Citirea” comes first, with the gold star, because daily reading is the main use; its page opens with „Continuă …”. Chapters have their own bar instead.
 - **Citirea ta** (`/biblia/citirea`, history at `/biblia/citirea/istoric`): the whole Bible without Psalms, four targets at once, no daily goal. It starts on 1 January 2027 (`START`) unless the reader picks another day (`localStorage.inceput-citire`, `{data, la}`, through `lib/inceput.ts`); the targets are 3, 4, 6 and 12 months from the start. Pass `inceput()` to `calculeaza`, `socoteste` and `deUndeContinui`, read again on every redraw: without it they silently use the default. All arithmetic is in `lib/plan-citire.ts`; dates, plurals, rounding and „Continuă” in `lib/citirea-ui.ts`. Word counts are embedded by `DateCitire.astro`; chapter pages fetch `/biblia/api/cuvinte.json` only when needed.
-- **Citirile zilei** (`lib/citirile-zilei.ts`, first section of `/biblia/citirea`): the Apostle and Gospel appointed by the Church, Matins and Liturgy. The reader reads the *whole chapter*: a row opens the chapter from its start, and its star is the chapter's star (`__citite.toate()`), with no per-verse tracking. A day without data shows nothing; never guess one. **Filled only for 27–31 December 2026.** See „Citirile zilei: data for a new year”.
+- **Citirile zilei** (`lib/citirile-zilei.ts` the rule, `lib/citirile-zilei-date.ts` the tables; first section of `/biblia/citirea`): everything the Church appoints for the day, including the Old Testament readings at Vespers and in Lent. The reader reads the *whole chapter*: a row opens the chapter from its start, and its star is the chapter's star (`__citite.toate()`), with no per-verse tracking. Filled until `PANA_LA` (31 December 2027); later days show nothing; never guess one. See „Citirile zilei: the rule, and a new year”.
 - **Chipul zilei**: `PRAZNUIRI` in `lib/chipuri.ts` (feast days, new calendar). Days without an entry rotate through the other saints. When adding a personality with a known feast day, add it there.
 - The first opening of the installed app each day lands here; later openings resume the last page.
 
-### Citirile zilei: data for a new year
+### Citirile zilei: the rule, and a new year
 
-2027 was not published yet on 27 December 2026. When it is, take it from here:
+The rule was deduced from the Patriarchate's 2026 calendar: all 200 ordinary weekdays checked (January – 15 February, June – December) follow it.
 
-1. **Official source: https://calendar.patriarhia.ro/** (Romanian Patriarchate). One download of the home page has the whole current year inside its HTML, as JSON objects starting with `{"id":…,"data_zilei":"20260101"`. Check that `data_zilei` is in the new year. `apostolul_zilei_acf` and `evanghelia_zilei_acf` hold the Liturgy readings (first line, „Ap. …” / „Ev. …”; two on some days). `titlu_acf` says which one is the saint's and, on Sundays, „voscr. N”: the Matins Gospel
-2. „voscr.” 1–11: Matei 28, 16-20 · Marcu 16, 1-8 · Marcu 16, 9-20 · Luca 24, 1-12 · Luca 24, 12-35 · Luca 24, 36-53 · Ioan 20, 1-10 · Ioan 20, 11-18 · Ioan 20, 19-31 · Ioan 21, 1-14 · Ioan 21, 15-25
-3. **What it lacks**: the weekdays of Great Lent (Old Testament readings) and the Matins Gospels of feasts. They are in the table of the Synodal Bible (Anania): https://ortodox.it/indrumar-de-citire-a-sfintei-scripturi-timp-de-un-an/, by week after Pentecost. It has typos; where the two differ, the Patriarchate wins. Weeks repeated before the Triodion (18 January – 20 February 2027) are the Patriarchate's choice: do not compute them
-4. References only, never their texts. Do not use orthocal.info (Slavic practice by default, differs from ours), and do not get around doxologia.ro, which refuses scripts
+1. **Weekdays**: row = week after Pentecost (`RAND`), up to 31. From there count back from the Sunday of the Publican (Pascha − 70 days), which ends row 33; the extra weeks repeat the last rows up to 31 (2026: 31 twice; 2027: 27–31 again). Gospel and Apostle always come from the same row: there is **no „Lukan jump”** on weekdays, though some other calendars have one
+2. **Sundays** from the Exaltation of the Cross to the Triodion, and the Saturdays around the Exaltation and Theophany, follow their own order by date: written for each year in `ZILE`, where a Sunday replaces the one in `RAND`
+3. **Fixed feasts** (`FIXE`): `singur` = the Patriarchate gives only the feast's readings; otherwise the ordinary ones stay beside the saint's. On Sundays both stay
+4. **Vespers**: `a` is the eve of the feast, `v` the evening of the day itself (Lent). For saints they are the common readings of their kind
+
+**Less certain**: which lesser saints have readings of their own (the list is not complete), and the composite readings of hierarchs. 2027 was written before the Patriarchate published it.
+
+**For a new year**, or to check 2027 when it is published:
+
+1. **Official source: https://calendar.patriarhia.ro/**. One download of the home page has the whole year inside its HTML, as JSON objects starting with `{"id":…,"data_zilei":"20260101"`. Check that `data_zilei` is in the year you want. `apostolul_zilei_acf` and `evanghelia_zilei_acf` hold the Liturgy readings; `titlu_acf` says which one is the saint's and, on Sundays, „voscr. N” (the Matins Gospel, `VOSCRESNE`)
+2. Write the Sundays and Saturdays of that year in `ZILE`, compare the rest with the rule, then move `PANA_LA`. Where they differ, the Patriarchate wins
+3. What it lacks (Lent weekdays, Matins of feasts, Vespers) comes from the table of the Synodal Bible, https://ortodox.it/indrumar-de-citire-a-sfintei-scripturi-timp-de-un-an/ (it has typos), and the sources named at the top of `citirile-zilei-date.ts`
+4. References only, never their texts, in the verse numbering of this site's Bible (a test checks every verse). Do not use orthocal.info (Slavic practice by default, differs from ours), and do not get around doxologia.ro or basilica.ro, which refuse scripts
 
 ### Sync: one reader, several devices
 
