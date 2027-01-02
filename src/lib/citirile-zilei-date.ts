@@ -431,7 +431,7 @@ export const PASCALE: Record<number, Randuiala[]> = {
   [-51]: [{ c: 'zaharia 8:7-17', v: 'zaharia 8:19-23' }],
   [-50]: [{ l: 'romani 14:19-23 16:25-27 | matei 6:1-13' }, { nume: 'Sfinții Cuvioși', l: 'galateni 5:22-26 6:1-2 | matei 11:27-30' }],
   [-49]: [{ l: 'romani 13:11-14 14:1-4 | matei 6:14-21' }],
-  [-43]: [{ l: 'evrei 1:1-12 | marcu 2:23-28 3:1-5' }, { nume: 'Sfântul Teodor Tiron', l: '2-timotei 2:1-10 | ioan 15:17-27 16:1-2' }],
+  [-43]: [{ l: 'evrei 1:1-12 | marcu 2:23-28 3:1-5' }, { nume: 'Sfântul Teodor Tiron', l: '2-timotei 2:1-10 | ioan 15:17-27 16:1-2' }, { nume: 'pentru cei adormiți', l: MORTI }],
   [-42]: [{ l: 'evrei 11:24-26,32-40 | ioan 1:43-51' }],
   [-36]: [{ l: 'evrei 3:12-16 | marcu 1:35-44' }, { nume: 'pentru cei adormiți', l: MORTI }],
   [-35]: [{ l: 'evrei 1:10-14 2:1-3 | marcu 2:1-12' }, { nume: 'Sfântul Grigorie Palama', l: 'evrei 7:26-28 8:1-2 | ioan 10:9-16' }],
@@ -524,7 +524,7 @@ export const ZILE: Record<string, Randuiala[]> = {
 /** Praznicele și sfinții cu dată fixă: 'lună-zi' */
 export const FIXE: Record<string, Randuiala> = {
   '01-01': { nume: 'Tăierea împrejur a Domnului și Sfântul Vasile cel Mare', singur: true, a: 'facerea 17:1-12,14; pilde 8:22-30; pilde 10:31-32 11:1-12', u: 'ioan 10:9-16', l: 'coloseni 2:8-12 | luca 2:20-21,40-52' },
-  '01-05': { nume: 'Ajunul Botezului Domnului', singur: true, c: 'isaia 35:1-10; isaia 1:16-20; isaia 12:3-6; isaia 49:8-15', l: '1-corinteni 9:19-27 | luca 3:1-18' },
+  '01-05': { nume: 'Ajunul Botezului Domnului', singur: true, c: 'isaia 35:1-10; faptele-apostolilor 13:25-33; matei 3:1-11; isaia 1:16-20; faptele-apostolilor 19:1-8; marcu 1:1-8; isaia 12:3-6; romani 6:3-11; marcu 1:9-11; isaia 49:8-15; tit 2:11-14 3:4-7; matei 3:13-17', l: '1-corinteni 9:19-27 | luca 3:1-18' },
   '01-06': {
     nume: 'Botezul Domnului',
     singur: true,
@@ -568,7 +568,7 @@ export const FIXE: Record<string, Randuiala> = {
   '09-14': { nume: 'Înălțarea Sfintei Cruci', singur: true, a: 'iesirea 15:22-27 16:1; pilde 3:11-18; isaia 60:11-16', u: 'ioan 12:28-36', l: '1-corinteni 1:18-24 | ioan 19:6-11,13-20,25-28,30-35' },
   '09-20': { nume: 'Sfântul Eustatie', l: 'efeseni 6:10-17 | luca 21:12-19' },
   '09-23': { nume: 'Zămislirea Sfântului Ioan Botezătorul', l: 'galateni 4:22-27 | luca 1:5-25' },
-  '09-26': { nume: 'Mutarea Sfântului Ioan Evanghelistul', a: SF_IOAN },
+  '09-26': { nume: 'Mutarea Sfântului Ioan Evanghelistul', a: SF_IOAN, u: 'ioan 21:15-25', l: '1-ioan 4:12-19 | ioan 19:25-27 21:24-25' },
   '09-30': { nume: 'Sfântul Grigorie Luminătorul', l: '1-corinteni 16:13-24 | matei 24:42-47' },
   '10-01': { nume: 'Acoperământul Maicii Domnului', singur: true, a: MAICA_DOMNULUI, l: 'galateni 3:23-29 4:1-5 | luca 10:38-42 11:27-28' },
   '10-05': { nume: 'Sfinții Daniil și Misail de la Turnu', l: 'evrei 13:7-16 | matei 10:37-42 11:1' },
@@ -587,7 +587,7 @@ export const FIXE: Record<string, Randuiala> = {
   '11-30': { nume: 'Sfântul Apostol Andrei', singur: true, a: APOSTOLI, u: 'matei 4:18-23', l: '1-corinteni 4:9-16 | ioan 1:35-51' },
   '12-06': { nume: 'Sfântul Nicolae', a: IERARHI, u: 'ioan 10:9-16', l: 'evrei 13:17-21 | luca 6:17-23' },
   '12-09': { nume: 'Zămislirea Maicii Domnului', l: 'galateni 4:22-27 | luca 8:16-21' },
-  '12-24': { nume: 'Ajunul Nașterii Domnului', c: 'miheia 5:1-3; baruh 3:36-38 4:1-4; isaia 7:10-16 8:1-4,8-10; isaia 9:5-6', l: 'evrei 1:1-12 | luca 2:1-20' },
+  '12-24': { nume: 'Ajunul Nașterii Domnului', c: 'miheia 5:1-3; evrei 1:1-12; matei 1:18-25; baruh 3:36-38 4:1-4; galateni 3:23-29 4:1-5; luca 2:1-20; isaia 7:10-16 8:1-4,8-10; evrei 1:10-14 2:1-3; matei 2:1-12; isaia 9:5-6; evrei 2:11-18; matei 2:13-23', l: 'evrei 1:1-12 | luca 2:1-20' },
   '12-25': {
     nume: 'Nașterea Domnului',
     singur: true,
